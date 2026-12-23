@@ -10,6 +10,8 @@ jobs:
   test:
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ./tmp/playwright-browsers
     steps:
     - uses: actions/checkout@v4
 
