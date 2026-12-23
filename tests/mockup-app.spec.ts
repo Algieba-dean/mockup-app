@@ -519,4 +519,141 @@ test.describe('MockupApp E2E Tests', () => {
     await page.locator('button[aria-label="撤销"]').click();
     await expect(titleInput).toHaveValue('数据安全尽在掌握');
   });
+
+  test('should manage pages via hover duplicate, hover delete, and toast undo', async ({ page }) => {
+    const cards = page.locator('.asset-card-wrapper');
+    await expect(cards).toHaveCount(2);
+
+    await page.locator('button.asset-item-add').click();
+    await expect(cards).toHaveCount(3);
+
+    await cards.nth(2).hover();
+    await cards.nth(2).locator('button[title="复制此页 (Ctrl+D)"]').click();
+    await expect(cards).toHaveCount(4);
+
+    await cards.nth(3).hover();
+    await cards.nth(3).locator('button[title="删除此页"]').click();
+    await expect(cards).toHaveCount(3);
+
+    const undoToastBtn = page.locator('[role="alert"] button:has-text("撤销")');
+    await expect(undoToastBtn).toBeVisible();
+    await undoToastBtn.click();
+    await expect(cards).toHaveCount(4);
+  });
+
+  test('should upload screenshot asset, bind to device, and sync right inspector tabs on canvas selection', async ({ page }) => {
+    await page.locator('button[role="tab"]:has-text("素材")').click();
+    await page.locator('aside.sidebar').first().locator('input[type="file"]').setInputFiles('example/01_dashboard_.png');
+
+    const assetCards = page.locator('aside.sidebar').first().locator('.asset-card-wrapper');
+    await expect(assetCards).toHaveCount(1);
+    await expect(page.locator('button[role="tab"]:has-text("素材")')).toContainText('1');
+
+    await assetCards.first().click();
+    await expect(page.locator('button:has-text("智能提取截图配色")')).toBeVisible();
+
+    await page.waitForFunction(() => {
+      const c = (window as unknown as { __canvas?: { getObjects: () => Array<{ data?: { role?: string } }> } }).__canvas;
+      return !!c && c.getObjects().some((o) => o?.data?.role === 'device') && c.getObjects().some((o) => o?.data?.role === 'title');
+    });
+
+    const canvasBox = await page.locator('canvas').first().boundingBox();
+    expect(canvasBox).toBeTruthy();
+
+    const targets = await page.evaluate(() => {
+      const c = (window as unknown as {
+        __canvas: {
+          getWidth: () => number;
+          getHeight: () => number;
+          getObjects: () => Array<{ data?: { role?: string }; getBoundingRect: () => { left: number; top: number; width: number; height: number } }>;
+        };
+      }).__canvas;
+      const out: Record<string, { cx: number; cy: number }> = {};
+      for (const obj of c.getObjects()) {
+        const role = obj?.data?.role;
+        if (role && !out[role]) {
+          const r = obj.getBoundingRect();
+          out[role] = { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+        }
+      }
+      return { w: c.getWidth(), h: c.getHeight(), targets: out };
+    });
+
+    await page.mouse.click(
+      canvasBox!.x + (targets.targets.device.cx / targets.w) * canvasBox!.width,
+      canvasBox!.y + (targets.targets.device.cy / targets.h) * canvasBox!.height
+    );
+    await expect(page.locator('button[role="tab"]:has-text("设备")')).toHaveAttribute('aria-selected', 'true');
+
+    await page.mouse.click(
+      canvasBox!.x + (targets.targets.title.cx / targets.w) * canvasBox!.width,
+      canvasBox!.y + (targets.targets.title.cy / targets.h) * canvasBox!.height
+    );
+    await expect(page.locator('button[role="tab"]:has-text("文字")')).toHaveAttribute('aria-selected', 'true');
+
+    await page.mouse.click(canvasBox!.x + 12, canvasBox!.y + 12);
+    await expect(page.locator('button[role="tab"]:has-text("画布")')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('should support canvas, device, text, zoom, aspect spec, and theme controls together', async ({ page }) => {
+    await page.locator('button.ds-segmented-item:has-text("底部文本")').click();
+    await page.locator('button.ds-segmented-item:has-text("渐变")').click();
+    await page.locator('button.inspector-section-toggle:has-text("外观特效")').click();
+    const frostedToggle = page.locator('#frosted-glass-toggle');
+    await frostedToggle.click();
+    await expect(frostedToggle).toBeChecked();
+    await page.locator('button.ds-segmented-item:has-text("柔和平面")').click();
+
+    await page.locator('button[role="tab"]:has-text("设备")').click();
+    await page.locator('select#device-model').selectOption('iphone_16_black');
+    await expect(page.locator('select#device-model')).toHaveValue('iphone_16_black');
+    await page.locator('button.inspector-section-toggle:has-text("精细变换")').click();
+    await expect(page.locator('#dev-skew')).toBeVisible();
+
+    await page.locator('button[role="tab"]:has-text("文字")').click();
+    await page.locator('#title-text').fill('同步缩略图标题');
+    await page.locator('button.ds-segmented-item:has-text("左对齐")').click();
+    await page.locator('button.inspector-section-toggle:has-text("字体设置")').click();
+    await expect(page.locator('#title-font')).toBeVisible();
+    await expect(page.locator('.asset-card-wrapper').first()).toContainText('同步缩略图标题');
+
+    const zoomValue = page.locator('.viewport-zoom-value:visible');
+    const beforeZoom = await zoomValue.textContent();
+    await page.locator('button[aria-label="放大"]').click();
+    await expect(zoomValue).not.toHaveText(beforeZoom!);
+    await page.locator('button[aria-label="重置缩放比例"]').click();
+    await expect(zoomValue).toHaveText('100%');
+
+    await page.locator('select[aria-label="画幅比例预览"]').selectOption('tablet');
+    await page.waitForFunction(() => {
+      const c = (window as unknown as { __canvas?: { getWidth: () => number; getHeight: () => number } }).__canvas;
+      return c?.getWidth() === 2048 && c?.getHeight() === 2732;
+    });
+
+    await page.locator('button[aria-label="切换为亮色模式"]').click();
+    await expect(page.locator('html')).toHaveClass(/light/);
+    await page.locator('button[aria-label="切换为暗色模式"]').click();
+    await expect(page.locator('html')).not.toHaveClass(/light/);
+  });
+
+  test('should sync icon zoom percentage and right panel slider on wheel zoom', async ({ page }) => {
+    await page.locator('button:has-text("图标生成")').click();
+    await page.locator('aside.sidebar input[type="file"]').first().setInputFiles('example/09_multi_languages.png');
+
+    const iconCanvas = page.locator('canvas:visible');
+    await expect(iconCanvas).toBeVisible();
+    const canvasBox = await iconCanvas.boundingBox();
+    expect(canvasBox).toBeTruthy();
+
+    const zoomValue = page.locator('.viewport-zoom-value:visible');
+    const scaleLabel = page.locator('label[for="icon-content-scale"] .ds-label-value');
+    await expect(zoomValue).toHaveText('100%');
+    await expect(scaleLabel).toHaveText('100%');
+
+    await page.mouse.move(canvasBox!.x + canvasBox!.width / 2, canvasBox!.y + canvasBox!.height / 2);
+    await page.mouse.wheel(0, -120);
+
+    await expect(zoomValue).not.toHaveText('100%');
+    await expect(scaleLabel).toHaveText((await zoomValue.textContent())!);
+  });
 });

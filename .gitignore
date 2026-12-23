@@ -25,6 +25,7 @@ dist-ssr
 
 # AI Agents & MCP Tooling directories
 .agent/
+.agents/plugins/pstack/
 .claude/
 .codex/
 .gemini/
@@ -32,6 +33,7 @@ dist-ssr
 
 # Playwright local browser downloads & ephemeral test run artifacts
 .playwright-browsers/
+tmp/playwright-browsers/
 test-results/
 # impeccable-ignore-start
 # Ephemeral output, runtime state, and per-dev overrides.
