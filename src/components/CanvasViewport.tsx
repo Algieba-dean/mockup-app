@@ -56,8 +56,6 @@ interface CanvasViewportProps {
   setIconContentScale?: (v: number | ((prev: number) => number)) => void;
 }
 
-const ICON_PADDING_MIN = 0;
-const ICON_PADDING_MAX = 0.4;
 const ICON_DISPLAY_SIZE = 300;
 
 // 编辑画布的固定设计分辨率 (与 App.tsx 中 new Canvas({ width: 1242, height: 2208 }) 保持一致)
@@ -138,7 +136,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   iconPlatformPreview = 'ios',
   setIconPlatformPreview,
   iconWarning = null,
-  iconPadding = 0.12,
   setIconPadding,
   setIconPaddingY,
   iconOffsetX = 0,
@@ -248,16 +245,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
     }
   };
 
-  const clampPadding = (p: number) => Math.min(ICON_PADDING_MAX, Math.max(ICON_PADDING_MIN, p));
   const handleIconZoomIn = () => {
-    const next = clampPadding(iconPadding - 0.02);
-    setIconPadding?.(next);
-    setIconPaddingY?.(next);
+    setIconContentScale?.((prev) => Math.min(2.0, Math.round((prev + 0.1) * 100) / 100));
   };
   const handleIconZoomOut = () => {
-    const next = clampPadding(iconPadding + 0.02);
-    setIconPadding?.(next);
-    setIconPaddingY?.(next);
+    setIconContentScale?.((prev) => Math.max(0.5, Math.round((prev - 0.1) * 100) / 100));
   };
   const handleIconZoomReset = () => {
     setIconPadding?.(0.12);
@@ -266,7 +258,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
     setIconOffsetY?.(0);
     setIconContentScale?.(1);
   };
-  const zoomPercent = Math.round((1 - iconPadding / ICON_PADDING_MAX) * 100);
+  const zoomPercent = Math.round(iconContentScale * 100);
   const activeAndroidMaskShape = ANDROID_MASK_SHAPES.find((s) => s.id === androidMaskShapeId) ?? ANDROID_MASK_SHAPES[0];
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -529,19 +521,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
               flexDirection: 'column',
               alignItems: 'center',
               gap: '10px',
-              padding: '24px 32px',
+              padding: '28px 32px',
               border: '1px solid var(--border-primary)',
-              borderRadius: '4px',
+              borderRadius: 'var(--radius-lg)',
               backgroundColor: 'var(--bg-secondary)',
-              boxShadow: '0 4px 16px var(--shadow-color)',
+              boxShadow: 'var(--shadow-lg)',
               pointerEvents: 'auto',
               width: '280px',
               textAlign: 'center',
               transition: 'border-color var(--transition-speed) ease',
             }}>
-              <Upload size={22} strokeWidth={1.2} style={{ color: 'var(--ink-secondary)', marginBottom: '4px' }} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink-primary)' }}>
+              <Upload size={22} strokeWidth={1.5} style={{ color: 'var(--accent)', marginBottom: '2px' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--ink-primary)' }}>
                   导入应用截图
                 </span>
                 <span style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
@@ -562,16 +554,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 }}
               />
               <button
-                className="ds-btn"
+                className="ds-btn ds-btn-primary"
                 style={{
                   marginTop: '6px',
-                  fontSize: '11px',
+                  fontSize: '12px',
                   width: '100%',
-                  padding: '6px 0',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
+                  padding: '8px 0',
                 }}
                 onClick={() => emptyStateFileRef.current?.click()}
               >
@@ -585,7 +573,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
           <div style={{
             position: 'absolute',
             inset: '20px',
-            border: '2px dashed var(--border-focus)',
+            border: '2px dashed var(--accent)',
+            borderRadius: 'var(--radius-lg)',
             backgroundColor: 'var(--overlay-bg-heavy)',
             color: 'var(--overlay-text)',
             display: 'flex',
@@ -665,12 +654,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
           {hasIconImage ? (
             <>
               {/* 平台切换分段控件 */}
-              <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }} role="tablist" aria-label={m.platformSwitchAria}>
+              <div className="ds-segmented" style={{ flexShrink: 0, width: '220px' }} role="tablist" aria-label={m.platformSwitchAria}>
                 <button
                   role="tab"
                   aria-selected={iconPlatformPreview === 'ios'}
-                  className={`ds-btn platform-tab-btn ${iconPlatformPreview === 'ios' ? 'ds-btn-active' : ''}`}
-                  style={{ padding: '6px 20px', fontSize: '12px' }}
+                  className={`ds-segmented-item platform-tab-btn ${iconPlatformPreview === 'ios' ? 'is-active' : ''}`}
                   onClick={() => setIconPlatformPreview?.('ios')}
                 >
                   {m.iosPlatform}
@@ -678,8 +666,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 <button
                   role="tab"
                   aria-selected={iconPlatformPreview === 'android'}
-                  className={`ds-btn platform-tab-btn ${iconPlatformPreview === 'android' ? 'ds-btn-active' : ''}`}
-                  style={{ padding: '6px 20px', fontSize: '12px' }}
+                  className={`ds-segmented-item platform-tab-btn ${iconPlatformPreview === 'android' ? 'is-active' : ''}`}
                   onClick={() => setIconPlatformPreview?.('android')}
                 >
                   {m.androidPlatform}
@@ -693,15 +680,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                   flexWrap: 'wrap',
                   alignItems: 'center',
                   gap: '10px',
-                  padding: '10px 16px',
+                  padding: '10px 14px',
                   border: '1px solid var(--border-primary)',
+                  borderRadius: 'var(--radius-md)',
                   backgroundColor: 'var(--bg-secondary)',
                   fontSize: '12px',
                   color: 'var(--ink-secondary)',
                   width: 'min(420px, 100%)',
                   flexShrink: 0,
                 }}>
-                  <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--ink-primary)' }} />
+                  <AlertTriangle size={15} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--accent)' }} />
                   <span style={{ flex: 1 }}>
                     {formatMessage(m.iconSizeWarning, { w: iconWarning.width, h: iconWarning.height })}
                   </span>
@@ -714,7 +702,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                   />
                   <button
                     className="ds-btn"
-                    style={{ fontSize: '11px', padding: '4px 10px', flexShrink: 0 }}
+                    style={{ fontSize: '11px', padding: '5px 10px', flexShrink: 0 }}
                     onClick={() => iconFileRef.current?.click()}
                   >
                     {m.reupload}
@@ -775,14 +763,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
               </div>
 
               {iconPlatformPreview === 'android' && (
-                <div role="tablist" aria-label={m.androidMaskShapesAria} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0 }}>
+                <div className="ds-segmented" role="tablist" aria-label={m.androidMaskShapesAria} style={{ flexShrink: 0, maxWidth: '100%' }}>
                   {ANDROID_MASK_SHAPES.map((shape) => (
                     <button
                       key={shape.id}
                       role="tab"
                       aria-selected={androidMaskShapeId === shape.id}
-                      className={`ds-btn ${androidMaskShapeId === shape.id ? 'ds-btn-active' : ''}`}
-                      style={{ fontSize: '11px', padding: '4px 10px' }}
+                      className={`ds-segmented-item ${androidMaskShapeId === shape.id ? 'is-active' : ''}`}
+                      style={{ padding: '5px 12px' }}
                       onClick={() => setAndroidMaskShapeId(shape.id)}
                     >
                       {shape.label}
@@ -791,7 +779,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 </div>
               )}
 
-              <span style={{ fontSize: '12px', color: 'var(--ink-secondary)', flexShrink: 0, maxWidth: '420px', textAlign: 'center' }}>
+              <span style={{ fontSize: '12px', color: 'var(--ink-tertiary)', flexShrink: 0, maxWidth: '420px', textAlign: 'center' }}>
                 {iconPlatformPreview === 'ios' ? m.iosMaskHint : m.androidMaskHint}
               </span>
             </>
@@ -800,30 +788,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '12px',
-              padding: '40px 48px',
+              gap: '14px',
+              padding: '44px 48px',
               border: '1px dashed var(--border-secondary)',
+              borderRadius: 'var(--radius-lg)',
               backgroundColor: 'var(--bg-secondary)',
+              maxWidth: '380px',
             }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }} aria-hidden="true">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }} aria-hidden="true">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div key={i} style={{
                     width: i % 4 === 0 ? '32px' : '22px',
                     height: i % 4 === 0 ? '32px' : '22px',
-                    border: '1px solid var(--border-primary)',
-                    borderRadius: i % 2 === 0 ? '22%' : '50%',
+                    border: '1px solid var(--border-secondary)',
+                    borderRadius: i % 2 === 0 ? '24%' : '50%',
                     alignSelf: 'center',
-                    opacity: 0.5,
+                    opacity: 0.55,
                   }} />
                 ))}
               </div>
-              <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--ink-primary)' }}>
+              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink-primary)' }}>
                 {m.uploadIconEmptyTitle}
               </span>
-              <span style={{ fontSize: '12px', color: 'var(--ink-secondary)', textAlign: 'center' }}>
+              <span style={{ fontSize: '12px', color: 'var(--ink-secondary)', textAlign: 'center', lineHeight: 1.5 }}>
                 {m.uploadIconEmptySubtitle}
               </span>
-              <span style={{ fontSize: '12px', color: 'var(--ink-secondary)', opacity: 0.8, borderTop: '1px solid var(--border-primary)', paddingTop: '8px', width: '100%', textAlign: 'center' }}>
+              <span style={{ fontSize: '11px', color: 'var(--ink-tertiary)', borderTop: '1px solid var(--border-primary)', paddingTop: '10px', width: '100%', textAlign: 'center' }}>
                 {appMsg.modals.localProcessNotice}
               </span>
               <input
@@ -834,8 +824,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 onChange={(e) => { if (e.target.files?.[0]) onIconFileDrop?.(e.target.files[0]); }}
               />
               <button
-                className="ds-btn"
-                style={{ marginTop: '4px', fontSize: '12px' }}
+                className="ds-btn ds-btn-primary"
+                style={{ marginTop: '4px', padding: '8px 18px' }}
                 onClick={() => iconFileEmptyRef.current?.click()}
               >
                 <Upload size={14} />
@@ -852,16 +842,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
             </button>
             <input
               type="range"
-              min={0}
-              max={100}
+              min={50}
+              max={200}
+              step={1}
               value={zoomPercent}
               onChange={(e) => {
-                const nextPad = (100 - parseInt(e.target.value)) / 100 * ICON_PADDING_MAX;
-                setIconPadding?.(nextPad);
-                setIconPaddingY?.(nextPad);
+                setIconContentScale?.(parseInt(e.target.value, 10) / 100);
               }}
               aria-label="图像缩放滑动条"
-              style={{ width: '100px', accentColor: 'var(--ink-primary)' }}
+              style={{ width: '100px' }}
             />
             <span className="viewport-zoom-value">{zoomPercent}%</span>
             <button className="ds-btn ds-btn-icon-only" onClick={handleIconZoomIn} title={m.zoomInImage} aria-label={m.zoomInImage}>

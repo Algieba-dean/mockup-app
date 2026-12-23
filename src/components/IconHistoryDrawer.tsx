@@ -179,8 +179,9 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
           >
             <h2
               style={{
-                fontFamily: 'var(--font-serif)',
-                fontSize: '18px',
+                fontFamily: 'var(--font-sans)',
+                fontSize: '15px',
+                fontWeight: 600,
                 margin: 0,
                 color: 'var(--ink-primary)',
               }}
@@ -188,8 +189,7 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
               {m.title}
             </h2>
             <button
-              className="ds-btn ds-btn-icon-only"
-              style={{ border: 'none', background: 'none' }}
+              className="ds-btn ds-btn-ghost ds-btn-icon-only"
               onClick={onClose}
               title={m.closeDrawer}
               aria-label={m.closeDrawer}
@@ -233,7 +233,9 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
                         display: 'flex',
                         flexDirection: 'column',
                         border: '1px solid',
-                        borderColor: active ? 'var(--border-focus)' : 'var(--border-primary)',
+                        borderRadius: 'var(--radius-md)',
+                        borderColor: active ? 'var(--accent)' : 'var(--border-primary)',
+                        boxShadow: active ? '0 0 0 2px var(--accent-soft)' : 'none',
                         backgroundColor: 'var(--bg-primary)',
                         padding: '12px',
                         position: 'relative',
@@ -246,13 +248,12 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
                             position: 'absolute',
                             top: '8px',
                             right: '8px',
-                            fontSize: '9px',
+                            fontSize: '10px',
                             fontWeight: 600,
-                            padding: '2px 6px',
-                            backgroundColor: 'var(--ink-primary)',
-                            color: 'var(--bg-primary)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
+                            padding: '2px 7px',
+                            borderRadius: 'var(--radius-full)',
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
                           }}
                         >
                           {m.currentBadge}
@@ -263,9 +264,10 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
                         {/* Thumbnail */}
                         <div
                           style={{
-                            width: '56px',
-                            height: '56px',
+                            width: '52px',
+                            height: '52px',
                             border: '1px solid var(--border-primary)',
+                            borderRadius: 'var(--radius-sm)',
                             backgroundColor: 'var(--bg-tertiary)',
                             display: 'flex',
                             alignItems: 'center',
@@ -364,13 +366,10 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
                           恢复此方案
                         </button>
                         <button
-                          className="ds-btn ds-btn-icon-only"
+                          className="ds-btn ds-btn-danger-ghost ds-btn-icon-only"
                           style={{
-                            width: '26px',
-                            height: '26px',
-                            padding: 0,
-                            borderColor: 'var(--border-primary)',
-                            color: 'var(--ink-secondary)',
+                            width: '28px',
+                            height: '28px',
                           }}
                           onClick={() => setConfirmDeleteId(entry.id)}
                           title="删除此方案"
@@ -430,7 +429,7 @@ export const IconHistoryDrawer: React.FC<IconHistoryDrawerProps> = ({
                   {appMsg.modals.cancel}
                 </button>
                 <button
-                  className="ds-btn ds-btn-active"
+                  className="ds-btn ds-btn-primary"
                   style={{ flex: 1, fontSize: '12px', height: '32px' }}
                   onClick={() => {
                     onDelete(confirmDeleteId);

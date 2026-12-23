@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ChevronDown, Palette, Info } from 'lucide-react';
+import { ChevronDown, Sparkles, RotateCcw, Plus, Trash2, Frame, Smartphone, Type } from 'lucide-react';
 import marbleBg from '../assets/white_marble_bg.jpg';
 import grainBg from '../assets/minimal_grain_bg.jpg';
 import type { DeviceInstance } from '../utils/canvasManager';
@@ -9,116 +9,136 @@ import { getMessages, formatMessage } from '../i18n';
 const m = getMessages().rightPanel;
 const appMsg = getMessages().app;
 
-// 画布基准分辨率为 1242x2208 (见 canvasManager.ts 中 updateCanvas 的 canvasWidth/canvasHeight)，
-// 标题/副标题文本框宽度分别为 canvasWidth - 160 与 canvasWidth - 240。
-// 用当前字号反推"建议最大字数"，字数超出时给出非阻塞式预警，避免文案在画布中换行过多甚至溢出。
 const TITLE_BOX_WIDTH = 1082;
 const TITLE_MAX_LINES = 3;
 const SUBTITLE_BOX_WIDTH = 1002;
 const SUBTITLE_MAX_LINES = 4;
 
 const estimateRecommendedMaxChars = (fontSize: number, boxWidth: number, maxLines: number): number => {
-  const avgCharWidth = fontSize * 0.6; // 中英文混排场景下的经验平均字符宽度系数
+  const avgCharWidth = fontSize * 0.6;
   const charsPerLine = Math.max(1, Math.floor(boxWidth / avgCharWidth));
   return charsPerLine * maxLines;
 };
 
-let accordionIdCounter = 0;
-
-const SectionAccordion: React.FC<{
+const CollapsibleSection: React.FC<{
   title: string;
   defaultOpen?: boolean;
   children: React.ReactNode;
-  // 可选的小型操作 (如"恢复默认")，渲染在标题栏内、折叠箭头左侧，
-  // 点击时需要 stopPropagation 避免同时触发折叠/展开。
-  headerAction?: React.ReactNode;
-}> = ({ title, defaultOpen = false, children, headerAction }) => {
+}> = ({ title, defaultOpen = false, children }) => {
   const [open, setOpen] = useState(defaultOpen);
-  const [panelId] = useState(() => `accordion-panel-${++accordionIdCounter}`);
   return (
-    <div>
-      <div
-        className="sidebar-title"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          width: '100%',
-          borderBottom: '1px solid var(--border-primary)',
-          color: 'var(--ink-secondary)',
-        }}
+    <div className="inspector-section">
+      <button
+        type="button"
+        className="inspector-section-toggle"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
       >
-        <button
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-controls={panelId}
+        <span>{title}</span>
+        <ChevronDown
+          size={14}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flex: 1,
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            color: 'inherit',
-            padding: 0,
-            font: 'inherit',
-            textTransform: 'inherit',
-            letterSpacing: 'inherit',
+            transition: 'transform 0.16s ease',
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
           }}
-        >
-          <span>{title}</span>
-        </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {headerAction}
-          <button
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            aria-controls={panelId}
-            aria-label={open ? `折叠${title}` : `展开${title}`}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', padding: 0 }}
-          >
-            <ChevronDown
-              size={14}
-              style={{
-                transition: 'transform 0.15s ease',
-                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-              }}
-            />
-          </button>
-        </div>
-      </div>
-      <div
-        id={panelId}
-        role="region"
-        style={{
-          display: 'grid',
-          gridTemplateRows: open ? '1fr' : '0fr',
-          transition: 'grid-template-rows 0.2s ease',
-        }}
-      >
-        <div style={{ overflow: 'hidden' }}>
+        />
+      </button>
+      {open && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '12px' }}>
           {children}
         </div>
-      </div>
+      )}
     </div>
   );
 };
 
-// 附着在 label 上的可见"可查看说明"提示图标 (label 本身携带 title 属性提供 hover 说明，
-// 该图标仅作为发现性提示，不重复承载 title，避免冗余 tooltip)
-const HintIcon: React.FC = () => (
-  <Info
-    size={11}
-    strokeWidth={2}
-    aria-hidden="true"
-    style={{ display: 'inline-block', verticalAlign: '-1px', marginLeft: '4px', opacity: 0.5, pointerEvents: 'none' }}
-  />
+const SliderField: React.FC<{
+  id: string;
+  label: string;
+  value: number;
+  displayValue: string;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (val: number) => void;
+  onReset?: () => void;
+}> = ({ id, label, value, displayValue, min, max, step = 1, onChange, onReset }) => (
+  <div className="ds-input-group">
+    <label className="ds-label" htmlFor={id} title={onReset ? m.doubleClickResetHint : undefined}>
+      <span>{label}</span>
+      <span className="ds-label-value">{displayValue}</span>
+    </label>
+    <input
+      id={id}
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(parseFloat(e.target.value))}
+      onDoubleClick={onReset}
+      title={onReset ? m.doubleClickResetHint : undefined}
+      style={{ width: '100%' }}
+    />
+  </div>
 );
+
+const SwitchField: React.FC<{
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}> = ({ id, label, checked, onChange }) => (
+  <label className="ds-switch-row" htmlFor={id}>
+    <span className="ds-switch-label">{label}</span>
+    <input
+      id={id}
+      type="checkbox"
+      className="ds-switch"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+    />
+  </label>
+);
+
+const ColorPickerRow: React.FC<{
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+}> = ({ value, onChange, placeholder = '#000000' }) => (
+  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+    <input
+      type="color"
+      value={value.startsWith('#') && value.length === 7 ? value : '#000000'}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        width: '32px',
+        height: '32px',
+        padding: 0,
+        border: '1px solid var(--border-primary)',
+        borderRadius: 'var(--radius-sm)',
+        backgroundColor: 'transparent',
+        cursor: 'pointer',
+        flexShrink: 0,
+      }}
+    />
+    <input
+      type="text"
+      className="ds-input"
+      style={{ height: '32px', fontVariantNumeric: 'tabular-nums' }}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+    />
+  </div>
+);
+
+export type InspectorTab = 'canvas' | 'device' | 'text';
 
 interface RightPropertiesPanelProps {
   activeTool: string;
-  // Canvas Background
+  inspectorTab?: InspectorTab;
+  setInspectorTab?: (tab: InspectorTab) => void;
   bgType: 'solid' | 'gradient' | 'image' | 'panoramic';
   setBgType: (type: 'solid' | 'gradient' | 'image' | 'panoramic') => void;
   bgColor: string;
@@ -132,15 +152,11 @@ interface RightPropertiesPanelProps {
   setBgBlur: (blur: number) => void;
   showFrostedGlass: boolean;
   setShowFrostedGlass: (show: boolean) => void;
-
-  // Device instances array (Multi-device support)
   devices: DeviceInstance[];
   setDevices: (devices: DeviceInstance[]) => void;
   screenshots: string[];
   activeDeviceIndex?: number;
   setActiveDeviceIndex?: (idx: number) => void;
-
-  // Typography
   titleText: string;
   setTitleText: (text: string) => void;
   subtitleText: string;
@@ -161,10 +177,7 @@ interface RightPropertiesPanelProps {
   setTextOnTop?: (onTop: boolean) => void;
   hasTextTransform?: boolean;
   onResetTextTransform?: () => void;
-
   collapsed?: boolean;
-
-  // Icon workspace
   hasIconImage?: boolean;
   iconSourceDataUrl?: string | null;
   iconPadding?: number;
@@ -176,13 +189,13 @@ interface RightPropertiesPanelProps {
   iconHasAlpha?: boolean;
   iconForegroundScale?: number;
   setIconForegroundScale?: (v: number) => void;
+  iconContentScale?: number;
+  setIconContentScale?: (v: number) => void;
   iconBgMode?: 'solid' | 'gradient';
   setIconBgMode?: (v: 'solid' | 'gradient') => void;
   iconBgGradient?: [string, string];
   setIconBgGradient?: (v: [string, string]) => void;
   onSaveIconHistory?: () => void;
-
-  // New mockup generator customization properties
   layout?: 'text-top' | 'text-bottom' | 'full-device';
   setLayout?: (layout: 'text-top' | 'text-bottom' | 'full-device') => void;
   showGlassReflection?: boolean;
@@ -192,12 +205,13 @@ interface RightPropertiesPanelProps {
   shadowPreset?: 'none' | 'soft' | 'premium';
   setShadowPreset?: (preset: 'none' | 'soft' | 'premium') => void;
   showToast?: (msg: string, action?: { label: string; onClick: () => void }) => void;
-  // 供"删除设备"之类可逆操作在 toast 里挂一个"撤销"按钮，直接回退到全局历史栈的上一步。
   onUndoLastAction?: () => void;
 }
 
 export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   activeTool,
+  inspectorTab: controlledTab,
+  setInspectorTab: setControlledTab,
   bgType,
   setBgType,
   bgColor,
@@ -248,13 +262,13 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   iconHasAlpha = false,
   iconForegroundScale = 0.8,
   setIconForegroundScale,
+  iconContentScale = 1,
+  setIconContentScale,
   iconBgMode = 'solid',
   setIconBgMode,
   iconBgGradient = ['#f5f5f4', '#e5e5e4'],
   setIconBgGradient,
   onSaveIconHistory,
-  
-  // New properties
   layout = 'text-top',
   setLayout,
   showGlassReflection = true,
@@ -266,86 +280,60 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   showToast,
   onUndoLastAction,
 }) => {
-  const bgPresets = ['#ffffff', '#f5f5f4', '#e5e5e4', '#dcdcdc', '#8a8a8a', '#4a4a4a', '#1e1e1e', '#0a0a0a'];
-  
+  const bgPresets = ['#ffffff', '#f5f5f4', '#e5e5e4', '#cbd5e1', '#64748b', '#27272a', '#18181b', '#0a0a0a'];
   const gradientPresets = [
-    { name: m.gradientPresets.charcoal, colors: ['#1c1c1c', '#0a0a0a'] },
+    { name: m.gradientPresets.charcoal, colors: ['#1f2937', '#0f172a'] },
     { name: m.gradientPresets.sand, colors: ['#f5f5f4', '#e5e5e4'] },
-    { name: m.gradientPresets.silk, colors: ['#ffffff', '#d4d4d8'] },
-    { name: m.gradientPresets.mist, colors: ['#fafaf9', '#e7e5e4'] },
+    { name: m.gradientPresets.silk, colors: ['#ffffff', '#dbeafe'] },
+    { name: m.gradientPresets.mist, colors: ['#f8fafc', '#e2e8f0'] },
   ];
 
   const imageFileInputRef = useRef<HTMLInputElement>(null);
   const [internalDeviceIndex, setInternalDeviceIndex] = useState<number>(0);
+  const [internalTab, setInternalTab] = useState<InspectorTab>('canvas');
+
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = setControlledTab ?? setInternalTab;
   const activeDeviceIndex = controlledDeviceIndex ?? internalDeviceIndex;
   const setActiveDeviceIndex = setControlledDeviceIndex ?? setInternalDeviceIndex;
 
-  // Auto layout preset triggers
+  const activeDevice = devices[activeDeviceIndex] || devices[0];
+
+  const updateActiveDevice = (fields: Partial<DeviceInstance>) => {
+    const idx = devices[activeDeviceIndex] ? activeDeviceIndex : 0;
+    setDevices(devices.map((dev, i) => (i === idx ? { ...dev, ...fields } : dev)));
+  };
+
   const applyPresetLayout = (presetType: 'single' | 'double' | 'skew') => {
     if (presetType === 'single') {
-      setDevices([
-        {
-          id: 'dev-1',
-          deviceModel: 'iphone_16_pro_light',
-          screenshotSrc: devices[0]?.screenshotSrc || screenshots[0],
-          angle: 0,
-          skewX: 0,
-          scale: 1.28,
-          offsetX: 0,
-          offsetY: 60,
-          screenshotScale: 1.05,
-          screenshotOffsetY: 25,
-        }
-      ]);
-      setActiveDeviceIndex(0);
+      setDevices([{
+        id: 'dev-1',
+        deviceModel: 'iphone_16_pro_light',
+        screenshotSrc: devices[0]?.screenshotSrc || screenshots[0],
+        angle: 0, skewX: 0, scale: 1.28, offsetX: 0, offsetY: 60, screenshotScale: 1.05, screenshotOffsetY: 25,
+      }]);
     } else if (presetType === 'double') {
       setDevices([
-        {
-          id: 'dev-1',
-          deviceModel: 'iphone_16_pro',
-          screenshotSrc: devices[0]?.screenshotSrc || screenshots[0],
-          angle: -5,
-          skewX: 0,
-          scale: 0.82,
-          offsetX: -180,
-          offsetY: 150,
-        },
-        {
-          id: 'dev-2',
-          deviceModel: 'iphone_16_pro_light',
-          screenshotSrc: devices[1]?.screenshotSrc || screenshots[0],
-          angle: 5,
-          skewX: 0,
-          scale: 0.82,
-          offsetX: 180,
-          offsetY: 150,
-        }
+        { id: 'dev-1', deviceModel: 'iphone_16_pro', screenshotSrc: devices[0]?.screenshotSrc || screenshots[0], angle: -5, skewX: 0, scale: 0.82, offsetX: -180, offsetY: 150 },
+        { id: 'dev-2', deviceModel: 'iphone_16_pro_light', screenshotSrc: devices[1]?.screenshotSrc || screenshots[0], angle: 5, skewX: 0, scale: 0.82, offsetX: 180, offsetY: 150 },
       ]);
-      setActiveDeviceIndex(0);
-    } else if (presetType === 'skew') {
-      setDevices([
-        {
-          id: 'dev-1',
-          deviceModel: 'iphone_16_pro',
-          screenshotSrc: devices[0]?.screenshotSrc || screenshots[0],
-          angle: 12,
-          skewX: -5,
-          scale: 0.88,
-          offsetX: 0,
-          offsetY: 120,
-        }
-      ]);
-      setActiveDeviceIndex(0);
+    } else {
+      setDevices([{
+        id: 'dev-1',
+        deviceModel: 'iphone_16_pro',
+        screenshotSrc: devices[0]?.screenshotSrc || screenshots[0],
+        angle: 12, skewX: -5, scale: 0.88, offsetX: 0, offsetY: 120,
+      }]);
     }
+    setActiveDeviceIndex(0);
   };
 
   const handleCustomBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
+    if (e.target.files?.[0]) {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result && typeof event.target.result === 'string') {
           setBgImageSrc(event.target.result);
-          // 新图上传后重置缩放，避免沿用上一张图的比例导致意外裁切
           setBgImageScale?.(1);
         }
       };
@@ -353,29 +341,14 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
     }
   };
 
-  // Safe fetch of current device under edit
-  const activeDevice = devices[activeDeviceIndex] || devices[0];
-
-  const updateActiveDevice = (fields: Partial<DeviceInstance>) => {
-    const idx = devices[activeDeviceIndex] ? activeDeviceIndex : 0;
-    const newDevices = devices.map((dev, i) =>
-      i === idx ? { ...dev, ...fields } : dev
-    );
-    setDevices(newDevices);
-  };
-
   const addDevice = () => {
     const newDev: DeviceInstance = {
       id: `dev-${Date.now()}`,
       deviceModel: 'iphone_16_pro',
       screenshotSrc: screenshots[0],
-      angle: 0,
-      skewX: 0,
-      scale: 0.8,
-      offsetX: devices.length * 40,
-      offsetY: 100,
-      screenshotScale: 1.0,
-      screenshotOffsetY: 0,
+      angle: 0, skewX: 0, scale: 0.8,
+      offsetX: devices.length * 40, offsetY: 100,
+      screenshotScale: 1.0, screenshotOffsetY: 0,
     };
     setDevices([...devices, newDev]);
     setActiveDeviceIndex(devices.length);
@@ -383,42 +356,39 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
 
   const deleteDevice = (index: number) => {
     if (devices.length <= 1) return;
-    const newDevices = devices.filter((_, i) => i !== index);
-    setDevices(newDevices);
+    setDevices(devices.filter((_, i) => i !== index));
     setActiveDeviceIndex(Math.max(0, index - 1));
     showToast?.(`已删除设备 ${index + 1}`, onUndoLastAction ? { label: '撤销', onClick: onUndoLastAction } : undefined);
   };
 
   const handleSmartColorExtract = async () => {
-    const activeScreenshot = activeDevice?.screenshotSrc || devices.find(d => d.screenshotSrc)?.screenshotSrc || screenshots[0];
+    const activeScreenshot = activeDevice?.screenshotSrc || devices.find((d) => d.screenshotSrc)?.screenshotSrc || screenshots[0];
     if (!activeScreenshot) {
-      showToast?.('请先在左侧上传或绑定内屏截图');
+      showToast?.('请先上传或绑定内屏截图');
       return;
     }
     try {
       const [c1, c2] = await extractPaletteFromImage(activeScreenshot);
       setBgType('gradient');
       setBgGradient([c1, c2]);
-      showToast?.('配色提取成功，已自动设置契合内屏的智能渐变色背景');
-    } catch (e) {
-      console.error('Palette extraction failed', e);
+      showToast?.('已自动提取主色并应用渐变背景');
+    } catch {
       showToast?.('色彩提取失败，请重试');
     }
   };
 
   const handleIconSmartColorExtract = async () => {
-    const source = iconSourceDataUrl || devices.find(d => d.screenshotSrc)?.screenshotSrc || screenshots[0];
+    const source = iconSourceDataUrl || devices.find((d) => d.screenshotSrc)?.screenshotSrc || screenshots[0];
     if (!source) {
-      showToast?.('请先上传图标原图或内屏截图');
+      showToast?.('请先上传图标原图');
       return;
     }
     try {
       const [c1, c2] = await extractPaletteFromImage(source);
       setIconBgMode?.('gradient');
       setIconBgGradient?.([c1, c2]);
-      showToast?.('配色提取成功，已设置契合图像的 135° 渐变背景');
-    } catch (e) {
-      console.error('Icon palette extraction failed', e);
+      showToast?.('已自动提取主色并应用渐变背景');
+    } catch {
       showToast?.('色彩提取失败，请重试');
     }
   };
@@ -430,1165 +400,749 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       {activeTool === 'screenshots' ? (
         <>
-          {/* 快速核心控制区：版式与置顶开关，无需展开折叠面板即可直接操作 */}
-          <div className="sidebar-title">{m.coreArrangement}</div>
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderBottom: '1px solid var(--border-primary)' }}>
-            <div className="ds-input-group" style={{ marginBottom: '2px' }}>
-              <label className="ds-label">{m.templateLayout}</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                <button
-                  className={`ds-btn ${layout === 'text-top' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setLayout?.('text-top')}
-                >
-                  {m.textTop}
-                </button>
-                <button
-                  className={`ds-btn ${layout === 'text-bottom' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setLayout?.('text-bottom')}
-                >
-                  {m.textBottom}
-                </button>
-                <button
-                  className={`ds-btn ${layout === 'full-device' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setLayout?.('full-device')}
-                >
-                  {m.fullDevice}
-                </button>
-              </div>
-            </div>
-
-            <div className="ds-input-group" style={{ marginBottom: '2px' }}>
-              <label className="ds-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 0, cursor: 'pointer' }} htmlFor="text-on-top-toggle">
-                <span>{m.textOnTop}</span>
-                <input
-                  id="text-on-top-toggle"
-                  type="checkbox"
-                  checked={textOnTop}
-                  onChange={(e) => setTextOnTop?.(e.target.checked)}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--ink-primary)' }}
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* 画布背景 */}
-          <SectionAccordion
-            title="画布背景"
-            defaultOpen={true}
-            headerAction={
+          {/* Context-aware sticky inspector tabs */}
+          <div className="sidebar-sticky-tabs">
+            <div className="ds-segmented" role="tablist" aria-label="属性面板">
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setBgType('solid');
-                  setBgColor('#f5f5f4');
-                  setBgBlur(0);
-                  setShowFrostedGlass(false);
-                  setBgImageScale?.(1);
-                  showToast?.('已恢复默认背景');
-                }}
-                title="恢复默认背景设置"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-tertiary)', fontSize: '11px', textTransform: 'none', letterSpacing: 'normal', padding: 0 }}
+                role="tab"
+                aria-selected={activeTab === 'canvas'}
+                className={`ds-segmented-item ${activeTab === 'canvas' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('canvas')}
               >
-                恢复默认
+                <Frame size={13} />
+                <span>画布</span>
               </button>
-            }
-          >
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div className="ds-input-group">
-              <label className="ds-label">填充方式</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
-                <button
-                  className={`ds-btn ${bgType === 'solid' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setBgType('solid')}
-                >
-                  纯色
-                </button>
-                <button
-                  className={`ds-btn ${bgType === 'gradient' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setBgType('gradient')}
-                >
-                  渐变
-                </button>
-                <button
-                  className={`ds-btn ${bgType === 'image' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => {
-                    setBgType('image');
-                    if (!bgImageSrc || bgImageSrc.length < 50) {
-                      setBgImageSrc(marbleBg);
-                    }
-                  }}
-                >
-                  纹理
-                </button>
-                <button
-                  className={`ds-btn ${bgType === 'panoramic' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => {
-                    setBgType('panoramic');
-                  }}
-                >
-                  连图
-                </button>
-              </div>
-            </div>
-
-            {/* 智能提取配色按钮 */}
-            {(screenshots.length > 0 || devices.some(d => d.screenshotSrc)) && (
               <button
-                className="ds-btn"
-                onClick={handleSmartColorExtract}
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  borderColor: 'var(--border-focus)',
-                  borderStyle: 'solid',
-                  fontSize: '11px',
-                  padding: '8px 0',
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  marginTop: '-4px',
-                  marginBottom: '4px',
-                }}
+                role="tab"
+                aria-selected={activeTab === 'device'}
+                className={`ds-segmented-item ${activeTab === 'device' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('device')}
               >
-                <Palette size={13} strokeWidth={2} style={{ color: 'var(--ink-secondary)' }} />
-                <span>智能提取内屏色彩一键配色</span>
+                <Smartphone size={13} />
+                <span>设备</span>
               </button>
-            )}
-
-            {bgType === 'solid' && (
-              <div className="ds-input-group">
-                <label className="ds-label">背景色预设</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '8px' }}>
-                  {bgPresets.map((color) => (
-                    <button
-                      key={color}
-                      onClick={() => setBgColor(color)}
-                      style={{
-                        height: '24px',
-                        backgroundColor: color,
-                        border: '1px solid',
-                        borderColor: bgColor.toLowerCase() === color.toLowerCase() ? 'var(--border-focus)' : 'var(--border-primary)',
-                        cursor: 'pointer',
-                      }}
-                      title={color}
-                    />
-                  ))}
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="color"
-                    value={bgColor.startsWith('#') && bgColor.length === 7 ? bgColor : '#000000'}
-                    onChange={(e) => setBgColor(e.target.value)}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      padding: 0,
-                      border: '1px solid var(--border-primary)',
-                      backgroundColor: 'transparent',
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="ds-input"
-                    style={{ fontSize: '0.8125rem', height: '32px' }}
-                    value={bgColor}
-                    onChange={(e) => setBgColor(e.target.value)}
-                    placeholder="#000000"
-                  />
-                </div>
-              </div>
-            )}
-
-            {bgType === 'gradient' && (
-              <div className="ds-input-group" style={{ gap: '8px' }}>
-                <label className="ds-label">渐变模板</label>
-                {gradientPresets.map((grad) => (
-                  <button
-                    key={grad.name}
-                    className="ds-btn"
-                    style={{
-                      justifyContent: 'flex-start',
-                      width: '100%',
-                      background: `linear-gradient(to right, ${grad.colors[0]}, ${grad.colors[1]})`,
-                      border: '1px solid var(--border-primary)',
-                      padding: '8px 12px',
-                      color: grad.colors[0] === '#1c1c1c' ? '#fff' : '#000',
-                      fontWeight: 500,
-                    }}
-                    onClick={() => {
-                      setBgGradient(grad.colors);
-                      setBgColor(grad.colors[0]);
-                    }}
-                  >
-                    <span>{grad.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {(bgType === 'image' || bgType === 'panoramic') && (
-              <div className="ds-input-group" style={{ gap: '10px' }}>
-                <label className="ds-label">底图选择</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                  <button
-                    className={`ds-btn ${bgImageSrc === marbleBg ? 'ds-btn-active' : ''}`}
-                    style={{ padding: '8px 4px', fontSize: '11px' }}
-                    onClick={() => setBgImageSrc(marbleBg)}
-                  >
-                    白色大理石
-                  </button>
-                  <button
-                    className={`ds-btn ${bgImageSrc === grainBg ? 'ds-btn-active' : ''}`}
-                    style={{ padding: '8px 4px', fontSize: '11px' }}
-                    onClick={() => setBgImageSrc(grainBg)}
-                  >
-                    细腻纸纹
-                  </button>
-                </div>
-
-                <div>
-                  <input
-                    type="file"
-                    ref={imageFileInputRef}
-                    style={{ display: 'none' }}
-                    accept="image/*"
-                    onChange={handleCustomBgUpload}
-                  />
-                  <button
-                    className="ds-btn"
-                    style={{ width: '100%', fontSize: '12px' }}
-                    onClick={() => imageFileInputRef.current?.click()}
-                  >
-                    {bgType === 'panoramic' ? '上传超宽连图背景' : '上传自定义背景图'}
-                  </button>
-                </div>
-
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="bg-image-scale" title="放大底图以填满画布边缘，避免留白，不影响标题与设备的位置（双击滑块可恢复 100%）">
-                    {m.bgImageScale}<HintIcon /> ({Math.round(bgImageScale * 100)}%)
-                  </label>
-                  <input
-                    id="bg-image-scale"
-                    type="range"
-                    min="100"
-                    max="300"
-                    step="5"
-                    value={Math.round(bgImageScale * 100)}
-                    onChange={(e) => setBgImageScale?.(parseInt(e.target.value) / 100)}
-                    onDoubleClick={() => setBgImageScale?.(1)}
-                    title={m.doubleClickResetHint}
-                    style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-          </SectionAccordion>
-
-          {/* 渲染特效设置 */}
-          <SectionAccordion title={m.visualEffects}>
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {(bgType === 'image' || bgType === 'panoramic') && (
-              <div className="ds-input-group">
-                <label className="ds-label" htmlFor="bg-blur" title="模糊底图细节，让前景的标题与设备更突出，数值越大越模糊（双击滑块可归零）">{m.bgGaussianBlur}<HintIcon /> ({bgBlur}px)</label>
-                <input
-                  id="bg-blur"
-                  type="range"
-                  min="0"
-                  max="30"
-                  value={bgBlur}
-                  onChange={(e) => setBgBlur(parseInt(e.target.value))}
-                  onDoubleClick={() => setBgBlur(0)}
-                  title={m.doubleClickResetHint}
-                  style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-                />
-              </div>
-            )}
-
-            <div className="ds-input-group" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              <label className="ds-label" style={{ marginBottom: 0, cursor: 'pointer' }} htmlFor="frosted-glass-toggle">
-                {m.frostedGlassBacking}
-              </label>
-              <input
-                id="frosted-glass-toggle"
-                type="checkbox"
-                checked={showFrostedGlass}
-                onChange={(e) => setShowFrostedGlass(e.target.checked)}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  cursor: 'pointer',
-                  accentColor: 'var(--ink-primary)',
-                }}
-              />
-            </div>
-
-            <div className="ds-input-group" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              <label className="ds-label" style={{ marginBottom: 0, cursor: 'pointer' }} htmlFor="glass-reflection-toggle">
-                {m.screenGlassReflection}
-              </label>
-              <input
-                id="glass-reflection-toggle"
-                type="checkbox"
-                checked={showGlassReflection}
-                onChange={(e) => setShowGlassReflection?.(e.target.checked)}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  cursor: 'pointer',
-                  accentColor: 'var(--ink-primary)',
-                }}
-              />
-            </div>
-
-            <div className="ds-input-group" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              <label className="ds-label" style={{ marginBottom: 0, cursor: 'pointer' }} htmlFor="status-bar-toggle">
-                {m.smartStatusBar}
-              </label>
-              <input
-                id="status-bar-toggle"
-                type="checkbox"
-                checked={showStatusBar}
-                onChange={(e) => setShowStatusBar?.(e.target.checked)}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  cursor: 'pointer',
-                  accentColor: 'var(--ink-primary)',
-                }}
-              />
-            </div>
-
-            <div className="ds-input-group">
-              <label className="ds-label">{m.deviceShadow}</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                <button
-                  className={`ds-btn ${shadowPreset === 'none' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setShadowPreset?.('none')}
-                >
-                  {m.shadowNone}
-                </button>
-                <button
-                  className={`ds-btn ${shadowPreset === 'soft' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setShadowPreset?.('soft')}
-                >
-                  {m.shadowSoft}
-                </button>
-                <button
-                  className={`ds-btn ${shadowPreset === 'premium' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setShadowPreset?.('premium')}
-                >
-                  {m.shadowPremium}
-                </button>
-              </div>
+              <button
+                role="tab"
+                aria-selected={activeTab === 'text'}
+                className={`ds-segmented-item ${activeTab === 'text' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('text')}
+              >
+                <Type size={13} />
+                <span>文字</span>
+              </button>
             </div>
           </div>
-          </SectionAccordion>
 
-          {/* 设备与布局设置 */}
-          <SectionAccordion
-            title={m.deviceLayoutAndTransform}
-            defaultOpen={true}
-            headerAction={
-              activeDevice ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateActiveDevice({
-                      angle: 0,
-                      skewX: 0,
-                      scale: 1,
-                      offsetX: 0,
-                      offsetY: 100,
-                      screenshotScale: 1,
-                      screenshotOffsetY: 0,
-                    });
-                    showToast?.(appMsg.toasts.resetDeviceDone);
-                  }}
-                  title="恢复当前设备的默认位置与变换"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-tertiary)', fontSize: '11px', textTransform: 'none', letterSpacing: 'normal', padding: 0 }}
-                >
-                  {m.resetDefault}
-                </button>
-              ) : undefined
-            }
-          >
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div className="ds-input-group">
-              <label className="ds-label">{m.quickLayout}</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                <button className="ds-btn" style={{ fontSize: '10px', padding: '6px 0' }} onClick={() => applyPresetLayout('single')}>{m.layoutSingle}</button>
-                <button className="ds-btn" style={{ fontSize: '10px', padding: '6px 0' }} onClick={() => applyPresetLayout('double')}>{m.layoutDouble}</button>
-                <button className="ds-btn" style={{ fontSize: '10px', padding: '6px 0' }} onClick={() => applyPresetLayout('skew')}>{m.layoutSkew}</button>
-              </div>
-            </div>
-            {/* 设备选择页签 */}
-            <div className="ds-input-group">
-              <label className="ds-label">{m.activeDeviceAdjust}</label>
-              <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '6px' }}>
-                {devices.map((dev, idx) => (
-                  <button
-                    key={dev.id}
-                    className={`ds-btn ${activeDeviceIndex === idx ? 'ds-btn-active' : ''}`}
-                    style={{ padding: '4px 10px', fontSize: '11px', flexShrink: 0 }}
-                    onClick={() => setActiveDeviceIndex(idx)}
-                  >
-                    {formatMessage(m.deviceTab, { n: idx + 1 })}
-                  </button>
-                ))}
-                <button
-                  className="ds-btn"
-                  style={{ padding: '4px 10px', fontSize: '11px', flexShrink: 0, borderStyle: 'dashed' }}
-                  onClick={addDevice}
-                >
-                  {m.addDevice}
-                </button>
-              </div>
-            </div>
-
-            {activeDevice && (
+          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {/* TAB 1: CANVAS */}
+            {activeTab === 'canvas' && (
               <>
                 <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="device-model">{m.deviceModel}</label>
-                  <select
-                    id="device-model"
-                    className="ds-select"
-                    value={activeDevice.deviceModel}
-                    onChange={(e) => updateActiveDevice({ deviceModel: e.target.value })}
-                  >
-                    <optgroup label={m.realFrameGroup}>
-                      <option value="iphone_17_pro_max_silver">苹果 17 旗舰版 (银色)</option>
-                      <option value="iphone_17_pro_max_deep_blue">苹果 17 旗舰版 (深蓝色)</option>
-                      <option value="iphone_17_pro_max_cosmic_orange">苹果 17 旗舰版 (熔岩橙)</option>
-                      <option value="iphone_17_pro_silver">苹果 17 专业版 (银色)</option>
-                      <option value="iphone_17_pro_deep_blue">苹果 17 专业版 (深蓝色)</option>
-                      <option value="iphone_16_pro_max_black_titanium">苹果 16 旗舰版 (黑色钛金属)</option>
-                      <option value="iphone_16_pro_max_natural_titanium">苹果 16 旗舰版 (原色钛金属)</option>
-                      <option value="iphone_16_pro_max_white_titanium">苹果 16 旗舰版 (白色钛金属)</option>
-                      <option value="iphone_16_black">苹果 16 标准版 (黑色)</option>
-                      <option value="iphone_16_white">苹果 16 标准版 (白色)</option>
-                      <option value="iphone_16_ultramarine">苹果 16 标准版 (群青蓝)</option>
-                      <option value="ipad_pro_12_9_space_gray">苹果专业平板 12.9 寸 (深空灰)</option>
-                      <option value="ipad_pro_12_9_silver">苹果专业平板 12.9 寸 (银色)</option>
-                      <option value="galaxy_s21_ultra_black">三星旗舰手机 (幻影黑)</option>
-                      <option value="galaxy_s21_ultra_silver">三星旗舰手机 (幻影银)</option>
-                      <option value="pixel_5_black">谷歌原生旗舰手机 (纯黑)</option>
-                      <option value="pixel_5_sage">谷歌原生旗舰手机 (鼠尾草绿)</option>
-                    </optgroup>
-                    <optgroup label={m.vectorFrameGroup}>
-                      <option value="iphone_16_pro">经典矢量手机 (深空黑)</option>
-                      <option value="iphone_16_pro_light">经典矢量手机 (典雅银)</option>
-                      <option value="iphone_16_pro_gold">经典矢量手机 (香槟金)</option>
-                      <option value="iphone_16_pro_rose_gold">经典矢量手机 (玫瑰金)</option>
-                      <option value="ipad_pro">经典矢量平板 (典雅银)</option>
-                      <option value="ipad_pro_dark">经典矢量平板 (深空黑)</option>
-                      <option value="google_pixel">经典安卓挖孔屏 (深空黑)</option>
-                      <option value="google_pixel_light">经典安卓挖孔屏 (典雅银)</option>
-                    </optgroup>
-                  </select>
+                  <label className="ds-label">{m.templateLayout}</label>
+                  <div className="ds-segmented">
+                    <button
+                      type="button"
+                      className={`ds-segmented-item ${layout === 'text-top' ? 'is-active' : ''}`}
+                      onClick={() => setLayout?.('text-top')}
+                    >
+                      {m.textTop}
+                    </button>
+                    <button
+                      type="button"
+                      className={`ds-segmented-item ${layout === 'text-bottom' ? 'is-active' : ''}`}
+                      onClick={() => setLayout?.('text-bottom')}
+                    >
+                      {m.textBottom}
+                    </button>
+                    <button
+                      type="button"
+                      className={`ds-segmented-item ${layout === 'full-device' ? 'is-active' : ''}`}
+                      onClick={() => setLayout?.('full-device')}
+                    >
+                      {m.fullDevice}
+                    </button>
+                  </div>
                 </div>
 
-                {/* 截图联动选择 */}
                 <div className="ds-input-group">
-                  <label className="ds-label">{m.bindScreenshot}</label>
-                  <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '4px 0' }}>
+                  <div className="ds-label">
+                    <span>背景填充</span>
                     <button
-                      className={`ds-btn ${!activeDevice.screenshotSrc ? 'ds-btn-active' : ''}`}
-                      style={{ padding: '4px 8px', fontSize: '11px', flexShrink: 0 }}
-                      onClick={() => updateActiveDevice({ screenshotSrc: undefined })}
+                      type="button"
+                      onClick={() => {
+                        setBgType('solid');
+                        setBgColor('#f5f5f4');
+                        setBgBlur(0);
+                        setShowFrostedGlass(false);
+                        setBgImageScale?.(1);
+                        showToast?.('已恢复默认背景');
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--ink-tertiary)',
+                        fontSize: '11px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        padding: 0,
+                      }}
                     >
-                      {m.noScreenshot}
+                      <RotateCcw size={11} />
+                      <span>重置</span>
                     </button>
-                    {screenshots.map((src, sIdx) => (
+                  </div>
+                  <div className="ds-segmented">
+                    <button type="button" className={`ds-segmented-item ${bgType === 'solid' ? 'is-active' : ''}`} onClick={() => setBgType('solid')}>纯色</button>
+                    <button type="button" className={`ds-segmented-item ${bgType === 'gradient' ? 'is-active' : ''}`} onClick={() => setBgType('gradient')}>渐变</button>
+                    <button
+                      type="button"
+                      className={`ds-segmented-item ${bgType === 'image' ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setBgType('image');
+                        if (!bgImageSrc || bgImageSrc.length < 50) setBgImageSrc(marbleBg);
+                      }}
+                    >
+                      纹理
+                    </button>
+                    <button type="button" className={`ds-segmented-item ${bgType === 'panoramic' ? 'is-active' : ''}`} onClick={() => setBgType('panoramic')}>连图</button>
+                  </div>
+                </div>
+
+                {(screenshots.length > 0 || devices.some((d) => d.screenshotSrc)) && (
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    onClick={handleSmartColorExtract}
+                    style={{
+                      width: '100%',
+                      borderColor: 'var(--accent)',
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                      fontSize: '12px',
+                      marginTop: '-6px',
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    <span>智能提取截图配色</span>
+                  </button>
+                )}
+
+                {bgType === 'solid' && (
+                  <div className="ds-input-group" style={{ gap: '10px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                      {bgPresets.map((color) => {
+                        const selected = bgColor.toLowerCase() === color.toLowerCase();
+                        return (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => setBgColor(color)}
+                            style={{
+                              height: '28px',
+                              borderRadius: 'var(--radius-sm)',
+                              backgroundColor: color,
+                              border: '1px solid',
+                              borderColor: selected ? 'var(--accent)' : 'var(--border-primary)',
+                              boxShadow: selected ? '0 0 0 2px var(--accent-soft)' : 'none',
+                              cursor: 'pointer',
+                            }}
+                            title={color}
+                            aria-label={`背景色 ${color}`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <ColorPickerRow value={bgColor} onChange={setBgColor} />
+                  </div>
+                )}
+
+                {bgType === 'gradient' && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                    {gradientPresets.map((grad) => (
                       <button
-                        key={sIdx}
-                        onClick={() => updateActiveDevice({ screenshotSrc: src })}
+                        key={grad.name}
+                        type="button"
+                        onClick={() => {
+                          setBgGradient(grad.colors);
+                          setBgColor(grad.colors[0]);
+                        }}
                         style={{
-                          width: '32px',
-                          height: '48px',
-                          border: '1px solid',
-                          borderColor: activeDevice.screenshotSrc === src ? 'var(--border-focus)' : 'var(--border-primary)',
-                          padding: 0,
+                          height: '44px',
+                          borderRadius: 'var(--radius-md)',
+                          background: `linear-gradient(135deg, ${grad.colors[0]}, ${grad.colors[1]})`,
+                          border: '1px solid var(--border-primary)',
+                          color: grad.colors[0] === '#1f2937' ? '#ffffff' : '#111827',
+                          fontSize: '12px',
+                          fontWeight: 500,
                           cursor: 'pointer',
-                          flexShrink: 0,
                         }}
                       >
-                        <img src={src} alt={`截图 ${sIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        {grad.name}
                       </button>
                     ))}
                   </div>
-                </div>
+                )}
 
-                {/* 2.5D Sliders */}
+                {(bgType === 'image' || bgType === 'panoramic') && (
+                  <div className="ds-input-group" style={{ gap: '10px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                      <button
+                        type="button"
+                        className={`ds-btn ${bgImageSrc === marbleBg ? 'ds-btn-active' : ''}`}
+                        style={{ fontSize: '12px' }}
+                        onClick={() => setBgImageSrc(marbleBg)}
+                      >
+                        白色大理石
+                      </button>
+                      <button
+                        type="button"
+                        className={`ds-btn ${bgImageSrc === grainBg ? 'ds-btn-active' : ''}`}
+                        style={{ fontSize: '12px' }}
+                        onClick={() => setBgImageSrc(grainBg)}
+                      >
+                        细腻纸纹
+                      </button>
+                    </div>
+                    <input type="file" ref={imageFileInputRef} style={{ display: 'none' }} accept="image/*" onChange={handleCustomBgUpload} />
+                    <button type="button" className="ds-btn" style={{ width: '100%', borderStyle: 'dashed', fontSize: '12px' }} onClick={() => imageFileInputRef.current?.click()}>
+                      {bgType === 'panoramic' ? '上传超宽连图背景' : '上传自定义背景图'}
+                    </button>
+                    <SliderField
+                      id="bg-image-scale"
+                      label={m.bgImageScale}
+                      value={Math.round(bgImageScale * 100)}
+                      displayValue={`${Math.round(bgImageScale * 100)}%`}
+                      min={100}
+                      max={300}
+                      step={5}
+                      onChange={(v) => setBgImageScale?.(v / 100)}
+                      onReset={() => setBgImageScale?.(1)}
+                    />
+                  </div>
+                )}
+
+                <CollapsibleSection title="外观特效">
+                  {(bgType === 'image' || bgType === 'panoramic') && (
+                    <SliderField
+                      id="bg-blur"
+                      label={m.bgGaussianBlur}
+                      value={bgBlur}
+                      displayValue={`${bgBlur}px`}
+                      min={0}
+                      max={30}
+                      onChange={(v) => setBgBlur(v)}
+                      onReset={() => setBgBlur(0)}
+                    />
+                  )}
+                  <SwitchField id="text-on-top-toggle" label={m.textOnTop} checked={textOnTop} onChange={(v) => setTextOnTop?.(v)} />
+                  <SwitchField id="frosted-glass-toggle" label={m.frostedGlassBacking} checked={showFrostedGlass} onChange={setShowFrostedGlass} />
+                  <SwitchField id="glass-reflection-toggle" label={m.screenGlassReflection} checked={showGlassReflection} onChange={(v) => setShowGlassReflection?.(v)} />
+                  <SwitchField id="status-bar-toggle" label={m.smartStatusBar} checked={showStatusBar} onChange={(v) => setShowStatusBar?.(v)} />
+                  <div className="ds-input-group">
+                    <label className="ds-label">{m.deviceShadow}</label>
+                    <div className="ds-segmented">
+                      <button type="button" className={`ds-segmented-item ${shadowPreset === 'none' ? 'is-active' : ''}`} onClick={() => setShadowPreset?.('none')}>{m.shadowNone}</button>
+                      <button type="button" className={`ds-segmented-item ${shadowPreset === 'soft' ? 'is-active' : ''}`} onClick={() => setShadowPreset?.('soft')}>{m.shadowSoft}</button>
+                      <button type="button" className={`ds-segmented-item ${shadowPreset === 'premium' ? 'is-active' : ''}`} onClick={() => setShadowPreset?.('premium')}>{m.shadowPremium}</button>
+                    </div>
+                  </div>
+                </CollapsibleSection>
+              </>
+            )}
+
+            {/* TAB 2: DEVICE */}
+            {activeTab === 'device' && (
+              <>
                 <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-angle" title="围绕平面中心旋转整个设备外壳，用于制造轻微倾斜的展示视角（双击滑块可归零）">{m.rotationAngle}<HintIcon /> ({activeDevice.angle || 0}°)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-angle"
-                      type="range"
-                      min="-45"
-                      max="45"
-                      value={activeDevice.angle || 0}
-                      onChange={(e) => updateActiveDevice({ angle: parseInt(e.target.value) })}
-                      onDoubleClick={() => updateActiveDevice({ angle: 0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
-                    />
-                    <input
-                      type="number"
-                      min="-45"
-                      max="45"
-                      value={activeDevice.angle || 0}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ angle: Math.max(-45, Math.min(45, val)) });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
+                  <label className="ds-label">{m.quickLayout}</label>
+                  <div className="ds-segmented">
+                    <button type="button" className="ds-segmented-item" onClick={() => applyPresetLayout('single')}>{m.layoutSingle}</button>
+                    <button type="button" className="ds-segmented-item" onClick={() => applyPresetLayout('double')}>{m.layoutDouble}</button>
+                    <button type="button" className="ds-segmented-item" onClick={() => applyPresetLayout('skew')}>{m.layoutSkew}</button>
                   </div>
                 </div>
 
                 <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-skew" title="沿垂直轴倾斜外壳边缘，制造立体视角（双击滑块可归零）">{m.perspectiveSkew}<HintIcon /> ({activeDevice.skewX || 0}°)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-skew"
-                      type="range"
-                      min="-20"
-                      max="20"
-                      value={activeDevice.skewX || 0}
-                      onChange={(e) => updateActiveDevice({ skewX: parseInt(e.target.value) })}
-                      onDoubleClick={() => updateActiveDevice({ skewX: 0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
-                    />
-                    <input
-                      type="number"
-                      min="-20"
-                      max="20"
-                      value={activeDevice.skewX || 0}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ skewX: Math.max(-20, Math.min(20, val)) });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
+                  <div className="ds-label">
+                    <span>当前设备</span>
+                    {activeDevice && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateActiveDevice({ angle: 0, skewX: 0, scale: 1, offsetX: 0, offsetY: 100, screenshotScale: 1, screenshotOffsetY: 0 });
+                          showToast?.(appMsg.toasts.resetDeviceDone);
+                        }}
+                        style={{
+                          background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-tertiary)',
+                          fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px', padding: 0,
+                        }}
+                      >
+                        <RotateCcw size={11} />
+                        <span>重置</span>
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+                    {devices.map((dev, idx) => (
+                      <button
+                        key={dev.id}
+                        type="button"
+                        className={`ds-btn ${activeDeviceIndex === idx ? 'ds-btn-active' : ''}`}
+                        style={{ padding: '5px 10px', fontSize: '12px', flexShrink: 0 }}
+                        onClick={() => setActiveDeviceIndex(idx)}
+                      >
+                        {formatMessage(m.deviceTab, { n: idx + 1 })}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-ghost"
+                      style={{ padding: '5px 10px', fontSize: '12px', flexShrink: 0 }}
+                      onClick={addDevice}
+                    >
+                      <Plus size={13} />
+                      <span>新增</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-scale" title="整体放大或缩小设备外壳尺寸（双击滑块可恢复 100%）">{m.scaleSize}<HintIcon /> ({Math.round((activeDevice.scale || 1) * 100)}%)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
+                {activeDevice && (
+                  <>
+                    <div className="ds-input-group">
+                      <label className="ds-label" htmlFor="device-model">{m.deviceModel}</label>
+                      <select
+                        id="device-model"
+                        className="ds-select"
+                        value={activeDevice.deviceModel}
+                        onChange={(e) => updateActiveDevice({ deviceModel: e.target.value })}
+                      >
+                        <optgroup label={m.realFrameGroup}>
+                          <option value="iphone_17_pro_max_silver">苹果 17 旗舰版 (银色)</option>
+                          <option value="iphone_17_pro_max_deep_blue">苹果 17 旗舰版 (深蓝色)</option>
+                          <option value="iphone_17_pro_max_cosmic_orange">苹果 17 旗舰版 (熔岩橙)</option>
+                          <option value="iphone_17_pro_silver">苹果 17 专业版 (银色)</option>
+                          <option value="iphone_17_pro_deep_blue">苹果 17 专业版 (深蓝色)</option>
+                          <option value="iphone_16_pro_max_black_titanium">苹果 16 旗舰版 (黑色钛金属)</option>
+                          <option value="iphone_16_pro_max_natural_titanium">苹果 16 旗舰版 (原色钛金属)</option>
+                          <option value="iphone_16_pro_max_white_titanium">苹果 16 旗舰版 (白色钛金属)</option>
+                          <option value="iphone_16_black">苹果 16 标准版 (黑色)</option>
+                          <option value="iphone_16_white">苹果 16 标准版 (白色)</option>
+                          <option value="iphone_16_ultramarine">苹果 16 标准版 (群青蓝)</option>
+                          <option value="ipad_pro_12_9_space_gray">苹果专业平板 12.9 寸 (深空灰)</option>
+                          <option value="ipad_pro_12_9_silver">苹果专业平板 12.9 寸 (银色)</option>
+                          <option value="galaxy_s21_ultra_black">三星旗舰手机 (幻影黑)</option>
+                          <option value="galaxy_s21_ultra_silver">三星旗舰手机 (幻影银)</option>
+                          <option value="pixel_5_black">谷歌原生旗舰手机 (纯黑)</option>
+                          <option value="pixel_5_sage">谷歌原生旗舰手机 (鼠尾草绿)</option>
+                        </optgroup>
+                        <optgroup label={m.vectorFrameGroup}>
+                          <option value="iphone_16_pro">经典矢量手机 (深空黑)</option>
+                          <option value="iphone_16_pro_light">经典矢量手机 (典雅银)</option>
+                          <option value="iphone_16_pro_gold">经典矢量手机 (香槟金)</option>
+                          <option value="iphone_16_pro_rose_gold">经典矢量手机 (玫瑰金)</option>
+                          <option value="ipad_pro">经典矢量平板 (典雅银)</option>
+                          <option value="ipad_pro_dark">经典矢量平板 (深空黑)</option>
+                          <option value="google_pixel">经典安卓挖孔屏 (深空黑)</option>
+                          <option value="google_pixel_light">经典安卓挖孔屏 (典雅银)</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div className="ds-input-group">
+                      <label className="ds-label">{m.bindScreenshot}</label>
+                      <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '2px 0' }}>
+                        <button
+                          type="button"
+                          className={`ds-btn ${!activeDevice.screenshotSrc ? 'ds-btn-active' : ''}`}
+                          style={{ padding: '4px 10px', fontSize: '11px', flexShrink: 0, height: '48px' }}
+                          onClick={() => updateActiveDevice({ screenshotSrc: undefined })}
+                        >
+                          {m.noScreenshot}
+                        </button>
+                        {screenshots.map((src, sIdx) => (
+                          <button
+                            key={sIdx}
+                            type="button"
+                            onClick={() => updateActiveDevice({ screenshotSrc: src })}
+                            style={{
+                              width: '32px',
+                              height: '48px',
+                              border: '1px solid',
+                              borderRadius: 'var(--radius-sm)',
+                              borderColor: activeDevice.screenshotSrc === src ? 'var(--accent)' : 'var(--border-primary)',
+                              boxShadow: activeDevice.screenshotSrc === src ? '0 0 0 2px var(--accent-soft)' : 'none',
+                              overflow: 'hidden',
+                              padding: 0,
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <img src={src} alt={`截图 ${sIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <SliderField
                       id="dev-scale"
-                      type="range"
-                      min="40"
-                      max="150"
+                      label={m.scaleSize}
                       value={Math.round((activeDevice.scale || 1) * 100)}
-                      onChange={(e) => updateActiveDevice({ scale: parseInt(e.target.value) / 100 })}
-                      onDoubleClick={() => updateActiveDevice({ scale: 1 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
+                      displayValue={`${Math.round((activeDevice.scale || 1) * 100)}%`}
+                      min={40}
+                      max={150}
+                      onChange={(v) => updateActiveDevice({ scale: v / 100 })}
+                      onReset={() => updateActiveDevice({ scale: 1 })}
                     />
-                    <input
-                      type="number"
-                      min="40"
-                      max="150"
-                      value={Math.round((activeDevice.scale || 1) * 100)}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ scale: Math.max(40, Math.min(150, val)) / 100 });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
-                  </div>
-                </div>
 
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-offset-x" title="沿水平方向移动整个设备外壳在画布中的位置（双击滑块可居中归零）">{m.offsetX}<HintIcon /> ({activeDevice.offsetX || 0}px)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-offset-x"
-                      type="range"
-                      min="-500"
-                      max="500"
-                      value={activeDevice.offsetX || 0}
-                      onChange={(e) => updateActiveDevice({ offsetX: parseInt(e.target.value) })}
-                      onDoubleClick={() => updateActiveDevice({ offsetX: 0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
+                    <SliderField
+                      id="dev-angle"
+                      label={m.rotationAngle}
+                      value={activeDevice.angle || 0}
+                      displayValue={`${activeDevice.angle || 0}°`}
+                      min={-45}
+                      max={45}
+                      onChange={(v) => updateActiveDevice({ angle: v })}
+                      onReset={() => updateActiveDevice({ angle: 0 })}
                     />
-                    <input
-                      type="number"
-                      min="-500"
-                      max="500"
-                      value={activeDevice.offsetX || 0}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ offsetX: Math.max(-500, Math.min(500, val)) });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
-                  </div>
-                </div>
 
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-offset-y" title="沿垂直方向移动整个设备外壳在画布中的位置（双击滑块可归零）">{m.offsetY}<HintIcon /> ({activeDevice.offsetY || 0}px)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-offset-y"
-                      type="range"
-                      min="-200"
-                      max="600"
-                      value={activeDevice.offsetY || 0}
-                      onChange={(e) => updateActiveDevice({ offsetY: parseInt(e.target.value) })}
-                      onDoubleClick={() => updateActiveDevice({ offsetY: 0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
-                    />
-                    <input
-                      type="number"
-                      min="-200"
-                      max="600"
-                      value={activeDevice.offsetY || 0}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ offsetY: Math.max(-200, Math.min(600, val)) });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
-                  </div>
-                </div>
+                    <CollapsibleSection title="精细变换">
+                      <SliderField
+                        id="dev-skew"
+                        label={m.perspectiveSkew}
+                        value={activeDevice.skewX || 0}
+                        displayValue={`${activeDevice.skewX || 0}°`}
+                        min={-20}
+                        max={20}
+                        onChange={(v) => updateActiveDevice({ skewX: v })}
+                        onReset={() => updateActiveDevice({ skewX: 0 })}
+                      />
+                      <SliderField
+                        id="dev-offset-x"
+                        label={m.offsetX}
+                        value={activeDevice.offsetX || 0}
+                        displayValue={`${activeDevice.offsetX || 0}px`}
+                        min={-500}
+                        max={500}
+                        onChange={(v) => updateActiveDevice({ offsetX: v })}
+                        onReset={() => updateActiveDevice({ offsetX: 0 })}
+                      />
+                      <SliderField
+                        id="dev-offset-y"
+                        label={m.offsetY}
+                        value={activeDevice.offsetY || 0}
+                        displayValue={`${activeDevice.offsetY || 0}px`}
+                        min={-200}
+                        max={600}
+                        onChange={(v) => updateActiveDevice({ offsetY: v })}
+                        onReset={() => updateActiveDevice({ offsetY: 0 })}
+                      />
+                      <SliderField
+                        id="dev-ss-scale"
+                        label={m.screenshotScale}
+                        value={Math.round((activeDevice.screenshotScale || 1.0) * 100)}
+                        displayValue={`${Math.round((activeDevice.screenshotScale || 1.0) * 100)}%`}
+                        min={80}
+                        max={150}
+                        onChange={(v) => updateActiveDevice({ screenshotScale: v / 100 })}
+                        onReset={() => updateActiveDevice({ screenshotScale: 1.0 })}
+                      />
+                      <SliderField
+                        id="dev-ss-offset-y"
+                        label={m.screenshotOffsetY}
+                        value={activeDevice.screenshotOffsetY || 0}
+                        displayValue={`${activeDevice.screenshotOffsetY || 0}px`}
+                        min={-100}
+                        max={100}
+                        onChange={(v) => updateActiveDevice({ screenshotOffsetY: v })}
+                        onReset={() => updateActiveDevice({ screenshotOffsetY: 0 })}
+                      />
+                    </CollapsibleSection>
 
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-ss-scale" title="仅缩放设备屏幕内的截图内容本身，不影响外壳大小（双击滑块可恢复 100%）">{m.screenshotScale}<HintIcon /> ({Math.round((activeDevice.screenshotScale || 1.0) * 100)}%)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-ss-scale"
-                      type="range"
-                      min="80"
-                      max="150"
-                      value={Math.round((activeDevice.screenshotScale || 1.0) * 100)}
-                      onChange={(e) => updateActiveDevice({ screenshotScale: parseInt(e.target.value) / 100 })}
-                      onDoubleClick={() => updateActiveDevice({ screenshotScale: 1.0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
-                    />
-                    <input
-                      type="number"
-                      min="80"
-                      max="150"
-                      value={Math.round((activeDevice.screenshotScale || 1.0) * 100)}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ screenshotScale: Math.max(80, Math.min(150, val)) / 100 });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
-                  </div>
-                </div>
-
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="dev-ss-offset-y" title="仅上下移动屏幕内的截图内容，用于对齐状态栏或裁掉截图顶部/底部的多余留白（双击滑块可归零）">{m.screenshotOffsetY}<HintIcon /> ({activeDevice.screenshotOffsetY || 0}px)</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      id="dev-ss-offset-y"
-                      type="range"
-                      min="-100"
-                      max="100"
-                      value={activeDevice.screenshotOffsetY || 0}
-                      onChange={(e) => updateActiveDevice({ screenshotOffsetY: parseInt(e.target.value) })}
-                      onDoubleClick={() => updateActiveDevice({ screenshotOffsetY: 0 })}
-                      title={m.doubleClickResetHint}
-                      style={{ flex: 1, accentColor: 'var(--ink-primary)' }}
-                    />
-                    <input
-                      type="number"
-                      min="-100"
-                      max="100"
-                      value={activeDevice.screenshotOffsetY || 0}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        if (!isNaN(val)) {
-                          updateActiveDevice({ screenshotOffsetY: Math.max(-100, Math.min(100, val)) });
-                        }
-                      }}
-                      className="ds-input"
-                      style={{ width: '56px', padding: '4px 6px', fontSize: '11px', textAlign: 'center', height: '24px' }}
-                    />
-                  </div>
-                </div>
-
-                {devices.length > 1 && (
-                  <button
-                    className="ds-btn"
-                    style={{ width: '100%' }}
-                    onClick={() => deleteDevice(activeDeviceIndex)}
-                  >
-                    {m.deleteActiveDevice}
-                  </button>
+                    {devices.length > 1 && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-danger-ghost"
+                        style={{ width: '100%', fontSize: '12px' }}
+                        onClick={() => deleteDevice(activeDeviceIndex)}
+                      >
+                        <Trash2 size={13} />
+                        <span>删除当前设备</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             )}
-          </div>
-          </SectionAccordion>
 
-          {/* 文案与排版 */}
-          <SectionAccordion
-            title={m.copyAndTypography}
-            defaultOpen={true}
-            headerAction={
-              hasTextTransform && onResetTextTransform ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onResetTextTransform();
-                    showToast?.(appMsg.toasts.resetTextDone);
-                  }}
-                  title="恢复主副标题的默认排版位置与角度"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-tertiary)', fontSize: '11px', textTransform: 'none', letterSpacing: 'normal', padding: 0 }}
-                >
-                  {m.resetPosition}
-                </button>
-              ) : undefined
-            }
-          >
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="title-font">{m.titleFont}</label>
-              <select
-                id="title-font"
-                className="ds-select"
-                style={{ fontFamily: `"${titleFontFamily}", var(--font-sans)` }}
-                value={titleFontFamily}
-                onChange={(e) => setTitleFontFamily(e.target.value)}
-              >
-                <option value="Geist">{m.fonts.geist}</option>
-                <option value="Playfair Display">{m.fonts.playfair}</option>
-                <option value="Lora">{m.fonts.lora}</option>
-                <option value="Cormorant Garamond">{m.fonts.cormorant}</option>
-                <option value="Inter">{m.fonts.inter}</option>
-                <option value="Outfit">{m.fonts.outfit}</option>
-              </select>
-            </div>
-
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="subtitle-font">{m.subtitleFont}</label>
-              <select
-                id="subtitle-font"
-                className="ds-select"
-                style={{ fontFamily: `"${subtitleFontFamily}", var(--font-sans)` }}
-                value={subtitleFontFamily}
-                onChange={(e) => setSubtitleFontFamily(e.target.value)}
-              >
-                <option value="Geist">{m.fonts.geist}</option>
-                <option value="Inter">{m.fonts.inter}</option>
-                <option value="Playfair Display">{m.fonts.playfair}</option>
-                <option value="Outfit">{m.fonts.outfit}</option>
-              </select>
-            </div>
-
-            <div className="ds-input-group">
-              <label className="ds-label">{m.textAlign}</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                <button
-                  className={`ds-btn ${textAlign === 'left' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setTextAlign?.('left')}
-                >
-                  {m.alignLeft}
-                </button>
-                <button
-                  className={`ds-btn ${textAlign === 'center' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setTextAlign?.('center')}
-                >
-                  {m.alignCenter}
-                </button>
-                <button
-                  className={`ds-btn ${textAlign === 'right' ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setTextAlign?.('right')}
-                >
-                  {m.alignRight}
-                </button>
-              </div>
-            </div>
-
-            <div className="ds-input-group">
-              <label className="ds-label">{m.textColor}</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px', marginBottom: customTextColor ? '8px' : '0' }}>
-                <button
-                  className={`ds-btn ${!customTextColor ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setCustomTextColor?.(undefined)}
-                >
-                  {m.textColorAuto}
-                </button>
-                <button
-                  className={`ds-btn ${customTextColor ? 'ds-btn-active' : ''}`}
-                  style={{ fontSize: '10px', padding: '6px 0' }}
-                  onClick={() => setCustomTextColor?.(customTextColor || '#121212')}
-                >
-                  {m.textColorCustom}
-                </button>
-              </div>
-              {customTextColor && (
-                <div style={{ display: 'flex', gap: '8px' }}>
+            {/* TAB 3: TEXT */}
+            {activeTab === 'text' && (
+              <>
+                <div className="ds-input-group">
+                  <div className="ds-label">
+                    <label htmlFor="title-text">{m.titleContent}</label>
+                    {hasTextTransform && onResetTextTransform && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetTextTransform();
+                          showToast?.(appMsg.toasts.resetTextDone);
+                        }}
+                        style={{
+                          background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-tertiary)',
+                          fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px', padding: 0,
+                        }}
+                      >
+                        <RotateCcw size={11} />
+                        <span>重置位置</span>
+                      </button>
+                    )}
+                  </div>
                   <input
-                    type="color"
-                    value={customTextColor.startsWith('#') && customTextColor.length === 7 ? customTextColor : '#121212'}
-                    onChange={(e) => setCustomTextColor?.(e.target.value)}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      padding: 0,
-                      border: '1px solid var(--border-primary)',
-                      backgroundColor: 'transparent',
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <input
+                    id="title-text"
                     type="text"
                     className="ds-input"
-                    style={{ fontSize: '0.8125rem', height: '32px' }}
-                    value={customTextColor}
-                    onChange={(e) => setCustomTextColor?.(e.target.value)}
-                    placeholder="#121212"
+                    value={titleText}
+                    onChange={(e) => setTitleText(e.target.value)}
+                    placeholder={m.titlePlaceholder}
                   />
+                  {titleOverLimit && (
+                    <p role="status" style={{ fontSize: '11px', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                      {formatMessage(m.overLimitHint, { count: titleText.length })}
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="title-text">{m.titleContent}</label>
-              <input
-                id="title-text"
-                type="text"
-                className="ds-input"
-                value={titleText}
-                onChange={(e) => setTitleText(e.target.value)}
-                placeholder={m.titlePlaceholder}
-                aria-describedby={titleOverLimit ? 'title-text-hint' : undefined}
-              />
-              {titleOverLimit && (
-                <p id="title-text-hint" role="status" style={{ fontSize: '11px', color: 'var(--ink-secondary)', borderLeft: '1px solid var(--border-focus)', paddingLeft: '8px', marginTop: '4px', lineHeight: 1.4 }}>
-                  {formatMessage(m.overLimitHint, { count: titleText.length })}
-                </p>
-              )}
-            </div>
+                <SliderField
+                  id="title-size"
+                  label={m.titleSize}
+                  value={titleFontSize}
+                  displayValue={`${titleFontSize}px`}
+                  min={24}
+                  max={320}
+                  onChange={(v) => setTitleFontSize(v)}
+                  onReset={() => setTitleFontSize(92)}
+                />
 
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="title-size">{m.titleSize} ({titleFontSize}px)</label>
-              <input
-                id="title-size"
-                type="range"
-                min="24"
-                max="320"
-                value={titleFontSize}
-                onChange={(e) => setTitleFontSize(parseInt(e.target.value))}
-                onDoubleClick={() => setTitleFontSize(92)}
-                title={m.doubleClickResetHint}
-                style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-              />
-            </div>
+                <div className="ds-input-group">
+                  <label className="ds-label" htmlFor="subtitle-text">{m.subtitleContent}</label>
+                  <input
+                    id="subtitle-text"
+                    type="text"
+                    className="ds-input"
+                    value={subtitleText}
+                    onChange={(e) => setSubtitleText(e.target.value)}
+                    placeholder={m.subtitlePlaceholder}
+                  />
+                  {subtitleOverLimit && (
+                    <p role="status" style={{ fontSize: '11px', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                      {formatMessage(m.overLimitHint, { count: subtitleText.length })}
+                    </p>
+                  )}
+                </div>
 
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="subtitle-text">{m.subtitleContent}</label>
-              <input
-                id="subtitle-text"
-                type="text"
-                className="ds-input"
-                value={subtitleText}
-                onChange={(e) => setSubtitleText(e.target.value)}
-                placeholder={m.subtitlePlaceholder}
-                aria-describedby={subtitleOverLimit ? 'subtitle-text-hint' : undefined}
-              />
-              {subtitleOverLimit && (
-                <p id="subtitle-text-hint" role="status" style={{ fontSize: '11px', color: 'var(--ink-secondary)', borderLeft: '1px solid var(--border-focus)', paddingLeft: '8px', marginTop: '4px', lineHeight: 1.4 }}>
-                  {formatMessage(m.overLimitHint, { count: subtitleText.length })}
-                </p>
-              )}
-            </div>
+                <SliderField
+                  id="subtitle-size"
+                  label={m.subtitleSize}
+                  value={subtitleFontSize}
+                  displayValue={`${subtitleFontSize}px`}
+                  min={14}
+                  max={144}
+                  onChange={(v) => setSubtitleFontSize(v)}
+                  onReset={() => setSubtitleFontSize(44)}
+                />
 
-            <div className="ds-input-group">
-              <label className="ds-label" htmlFor="subtitle-size">{m.subtitleSize} ({subtitleFontSize}px)</label>
-              <input
-                id="subtitle-size"
-                type="range"
-                min="14"
-                max="144"
-                value={subtitleFontSize}
-                onChange={(e) => setSubtitleFontSize(parseInt(e.target.value))}
-                onDoubleClick={() => setSubtitleFontSize(44)}
-                title={m.doubleClickResetHint}
-                style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-              />
-            </div>
+                <div className="ds-input-group">
+                  <label className="ds-label">{m.textAlign}</label>
+                  <div className="ds-segmented">
+                    <button type="button" className={`ds-segmented-item ${textAlign === 'left' ? 'is-active' : ''}`} onClick={() => setTextAlign?.('left')}>{m.alignLeft}</button>
+                    <button type="button" className={`ds-segmented-item ${textAlign === 'center' ? 'is-active' : ''}`} onClick={() => setTextAlign?.('center')}>{m.alignCenter}</button>
+                    <button type="button" className={`ds-segmented-item ${textAlign === 'right' ? 'is-active' : ''}`} onClick={() => setTextAlign?.('right')}>{m.alignRight}</button>
+                  </div>
+                </div>
+
+                <div className="ds-input-group" style={{ gap: '8px' }}>
+                  <label className="ds-label">{m.textColor}</label>
+                  <div className="ds-segmented">
+                    <button type="button" className={`ds-segmented-item ${!customTextColor ? 'is-active' : ''}`} onClick={() => setCustomTextColor?.(undefined)}>{m.textColorAuto}</button>
+                    <button type="button" className={`ds-segmented-item ${customTextColor ? 'is-active' : ''}`} onClick={() => setCustomTextColor?.(customTextColor || '#121212')}>{m.textColorCustom}</button>
+                  </div>
+                  {customTextColor && (
+                    <ColorPickerRow value={customTextColor} onChange={(v) => setCustomTextColor?.(v)} placeholder="#121212" />
+                  )}
+                </div>
+
+                <CollapsibleSection title="字体设置">
+                  <div className="ds-input-group">
+                    <label className="ds-label" htmlFor="title-font">{m.titleFont}</label>
+                    <select
+                      id="title-font"
+                      className="ds-select"
+                      style={{ fontFamily: `"${titleFontFamily}", var(--font-sans)` }}
+                      value={titleFontFamily}
+                      onChange={(e) => setTitleFontFamily(e.target.value)}
+                    >
+                      <option value="Geist">{m.fonts.geist}</option>
+                      <option value="Playfair Display">{m.fonts.playfair}</option>
+                      <option value="Lora">{m.fonts.lora}</option>
+                      <option value="Cormorant Garamond">{m.fonts.cormorant}</option>
+                      <option value="Inter">{m.fonts.inter}</option>
+                      <option value="Outfit">{m.fonts.outfit}</option>
+                    </select>
+                  </div>
+                  <div className="ds-input-group">
+                    <label className="ds-label" htmlFor="subtitle-font">{m.subtitleFont}</label>
+                    <select
+                      id="subtitle-font"
+                      className="ds-select"
+                      style={{ fontFamily: `"${subtitleFontFamily}", var(--font-sans)` }}
+                      value={subtitleFontFamily}
+                      onChange={(e) => setSubtitleFontFamily(e.target.value)}
+                    >
+                      <option value="Geist">{m.fonts.geist}</option>
+                      <option value="Inter">{m.fonts.inter}</option>
+                      <option value="Playfair Display">{m.fonts.playfair}</option>
+                      <option value="Outfit">{m.fonts.outfit}</option>
+                    </select>
+                  </div>
+                </CollapsibleSection>
+              </>
+            )}
           </div>
-          </SectionAccordion>
         </>
       ) : activeTool === 'icons' ? (
         hasIconImage ? (
-          <SectionAccordion title="图标定制" defaultOpen={true}>
-            <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              
-              {/* 保存方案到历史 */}
+          <>
+            <div className="sidebar-title">图标属性</div>
+            <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {onSaveIconHistory && (
-                <button
-                  className="ds-btn"
-                  onClick={onSaveIconHistory}
-                  style={{
-                    width: '100%',
-                    height: '36px',
-                    fontSize: '12px',
-                    marginBottom: '6px',
-                    backgroundColor: 'var(--bg-secondary)',
-                    borderColor: 'var(--border-primary)',
-                  }}
-                >
+                <button type="button" className="ds-btn" onClick={onSaveIconHistory} style={{ width: '100%' }}>
                   保存当前方案到历史
                 </button>
               )}
 
-              <div className="ds-input-group">
-                <label className="ds-label" htmlFor="icon-padding">水平内边距 ({Math.round(iconPadding * 100)}%)</label>
-                <input
-                  id="icon-padding"
-                  type="range"
-                  min="0"
-                  max="40"
-                  value={Math.round(iconPadding * 100)}
-                  onChange={(e) => setIconPadding?.(parseInt(e.target.value) / 100)}
-                  style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-                />
-              </div>
+              <SliderField
+                id="icon-content-scale"
+                label="内容缩放"
+                value={Math.round(iconContentScale * 100)}
+                displayValue={`${Math.round(iconContentScale * 100)}%`}
+                min={50}
+                max={200}
+                onChange={(v) => setIconContentScale?.(v / 100)}
+                onReset={() => setIconContentScale?.(1)}
+              />
+              <SliderField
+                id="icon-padding"
+                label="水平内边距"
+                value={Math.round(iconPadding * 100)}
+                displayValue={`${Math.round(iconPadding * 100)}%`}
+                min={0}
+                max={40}
+                onChange={(v) => setIconPadding?.(v / 100)}
+                onReset={() => setIconPadding?.(0.12)}
+              />
+              <SliderField
+                id="icon-padding-y"
+                label="垂直内边距"
+                value={Math.round(iconPaddingY * 100)}
+                displayValue={`${Math.round(iconPaddingY * 100)}%`}
+                min={0}
+                max={40}
+                onChange={(v) => setIconPaddingY?.(v / 100)}
+                onReset={() => setIconPaddingY?.(0.12)}
+              />
 
               <div className="ds-input-group">
-                <label className="ds-label" htmlFor="icon-padding-y">垂直内边距 ({Math.round(iconPaddingY * 100)}%)</label>
-                <input
-                  id="icon-padding-y"
-                  type="range"
-                  min="0"
-                  max="40"
-                  value={Math.round(iconPaddingY * 100)}
-                  onChange={(e) => setIconPaddingY?.(parseInt(e.target.value) / 100)}
-                  style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-                />
-              </div>
-
-              {/* 背景模式选择 */}
-              <div className="ds-input-group">
-                <label className="ds-label">背景填充模式</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '4px' }}>
-                  <button
-                    className={`ds-btn ${iconBgMode === 'solid' ? 'ds-btn-active' : ''}`}
-                    style={{ fontSize: '11px', padding: '6px 0' }}
-                    onClick={() => setIconBgMode?.('solid')}
-                  >
-                    纯色
-                  </button>
-                  <button
-                    className={`ds-btn ${iconBgMode === 'gradient' ? 'ds-btn-active' : ''}`}
-                    style={{ fontSize: '11px', padding: '6px 0' }}
-                    onClick={() => setIconBgMode?.('gradient')}
-                  >
-                    135°渐变
-                  </button>
+                <label className="ds-label">背景填充</label>
+                <div className="ds-segmented">
+                  <button type="button" className={`ds-segmented-item ${iconBgMode === 'solid' ? 'is-active' : ''}`} onClick={() => setIconBgMode?.('solid')}>纯色</button>
+                  <button type="button" className={`ds-segmented-item ${iconBgMode === 'gradient' ? 'is-active' : ''}`} onClick={() => setIconBgMode?.('gradient')}>135°渐变</button>
                 </div>
               </div>
 
               <button
+                type="button"
                 className="ds-btn"
                 onClick={handleIconSmartColorExtract}
                 style={{
                   width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  borderColor: 'var(--border-focus)',
-                  borderStyle: 'solid',
-                  fontSize: '11px',
-                  padding: '8px 0',
-                  marginTop: '-4px',
-                  marginBottom: '4px',
+                  borderColor: 'var(--accent)',
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  fontSize: '12px',
+                  marginTop: '-6px',
                 }}
               >
-                <Palette size={13} strokeWidth={2} style={{ color: 'var(--ink-secondary)' }} />
-                <span>智能提取色彩一键渐变配色</span>
+                <Sparkles size={13} />
+                <span>智能提取渐变配色</span>
               </button>
 
               {iconBgMode === 'solid' ? (
-                <div className="ds-input-group">
-                  <label className="ds-label">背景填充色</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '8px' }}>
-                    {bgPresets.map((color) => (
-                      <button
-                        key={color}
-                        onClick={() => setIconBgColor?.(color)}
-                        style={{
-                          height: '24px',
-                          backgroundColor: color,
-                          border: '1px solid',
-                          borderColor: iconBgColor.toLowerCase() === color.toLowerCase() ? 'var(--border-focus)' : 'var(--border-primary)',
-                          cursor: 'pointer',
-                        }}
-                        title={color}
-                      />
-                    ))}
+                <div className="ds-input-group" style={{ gap: '10px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                    {bgPresets.map((color) => {
+                      const selected = iconBgColor.toLowerCase() === color.toLowerCase();
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setIconBgColor?.(color)}
+                          style={{
+                            height: '28px',
+                            borderRadius: 'var(--radius-sm)',
+                            backgroundColor: color,
+                            border: '1px solid',
+                            borderColor: selected ? 'var(--accent)' : 'var(--border-primary)',
+                            boxShadow: selected ? '0 0 0 2px var(--accent-soft)' : 'none',
+                            cursor: 'pointer',
+                          }}
+                          title={color}
+                        />
+                      );
+                    })}
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input
-                      type="color"
-                      value={iconBgColor.startsWith('#') && iconBgColor.length === 7 ? iconBgColor : '#000000'}
-                      onChange={(e) => setIconBgColor?.(e.target.value)}
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        padding: 0,
-                        border: '1px solid var(--border-primary)',
-                        backgroundColor: 'transparent',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="ds-input"
-                      style={{ fontSize: '0.8125rem', height: '32px' }}
-                      value={iconBgColor}
-                      onChange={(e) => setIconBgColor?.(e.target.value)}
-                      placeholder="#f5f5f4"
-                    />
-                  </div>
+                  <ColorPickerRow value={iconBgColor} onChange={(v) => setIconBgColor?.(v)} placeholder="#f5f5f4" />
                   {iconHasAlpha && (
-                    <span style={{ fontSize: '12px', color: 'var(--ink-secondary)', marginTop: '4px' }}>
-                      检测到透明背景，已自动提取边缘色作为建议填充色，可手动覆盖。
+                    <span style={{ fontSize: '11px', color: 'var(--ink-secondary)' }}>
+                      检测到透明背景，已自动提取边缘色作为建议填充色。
                     </span>
                   )}
                 </div>
               ) : (
-                <div className="ds-input-group" style={{ gap: '10px' }}>
-                  <label className="ds-label">渐变颜色设定</label>
-                  
-                  {/* Start color picker */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--ink-secondary)' }}>起始颜色</span>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={iconBgGradient[0]}
-                        onChange={(e) => setIconBgGradient?.([e.target.value, iconBgGradient[1]])}
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          padding: 0,
-                          border: '1px solid var(--border-primary)',
-                          backgroundColor: 'transparent',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      />
-                      <input
-                        type="text"
-                        className="ds-input"
-                        style={{ fontSize: '0.8125rem', height: '32px' }}
-                        value={iconBgGradient[0]}
-                        onChange={(e) => setIconBgGradient?.([e.target.value, iconBgGradient[1]])}
-                      />
-                    </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div className="ds-input-group">
+                    <label className="ds-label">起始颜色</label>
+                    <ColorPickerRow value={iconBgGradient[0]} onChange={(v) => setIconBgGradient?.([v, iconBgGradient[1]])} />
                   </div>
-
-                  {/* End color picker */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--ink-secondary)' }}>结束颜色</span>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={iconBgGradient[1]}
-                        onChange={(e) => setIconBgGradient?.([iconBgGradient[0], e.target.value])}
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          padding: 0,
-                          border: '1px solid var(--border-primary)',
-                          backgroundColor: 'transparent',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      />
-                      <input
-                        type="text"
-                        className="ds-input"
-                        style={{ fontSize: '0.8125rem', height: '32px' }}
-                        value={iconBgGradient[1]}
-                        onChange={(e) => setIconBgGradient?.([iconBgGradient[0], e.target.value])}
-                      />
-                    </div>
+                  <div className="ds-input-group">
+                    <label className="ds-label">结束颜色</label>
+                    <ColorPickerRow value={iconBgGradient[1]} onChange={(v) => setIconBgGradient?.([iconBgGradient[0], v])} />
                   </div>
                 </div>
               )}
 
               {iconHasAlpha && (
-                <div className="ds-input-group">
-                  <label className="ds-label" htmlFor="icon-fg-scale">
-                    {m.androidFgScale} ({Math.round(iconForegroundScale * 100)}%)
-                  </label>
-                  <input
-                    id="icon-fg-scale"
-                    type="range"
-                    min="50"
-                    max="100"
-                    value={Math.round(iconForegroundScale * 100)}
-                    onChange={(e) => setIconForegroundScale?.(parseInt(e.target.value) / 100)}
-                    onDoubleClick={() => setIconForegroundScale?.(0.8)}
-                    title={m.doubleClickResetHint}
-                    style={{ width: '100%', accentColor: 'var(--ink-primary)' }}
-                  />
-                </div>
+                <SliderField
+                  id="icon-fg-scale"
+                  label={m.androidFgScale}
+                  value={Math.round(iconForegroundScale * 100)}
+                  displayValue={`${Math.round(iconForegroundScale * 100)}%`}
+                  min={50}
+                  max={100}
+                  onChange={(v) => setIconForegroundScale?.(v / 100)}
+                  onReset={() => setIconForegroundScale?.(0.8)}
+                />
               )}
             </div>
-          </SectionAccordion>
+          </>
         ) : (
-          <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--ink-secondary)', fontSize: '13px' }}>
+          <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--ink-tertiary)', fontSize: '13px' }}>
             上传图标原图后可在此调整内边距与背景填充
           </div>
         )
       ) : (
-        <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--ink-secondary)', fontSize: '13px' }}>
+        <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--ink-tertiary)', fontSize: '13px' }}>
           本模块功能正在研发中
         </div>
       )}

@@ -21,9 +21,13 @@ test.describe('MockupApp E2E Tests', () => {
     const exportBtn = page.locator('button:has-text("导出压缩包")');
     await expect(exportBtn).toBeVisible();
 
-    // 3. Verify sidebar section titles
-    await expect(page.locator('.sidebar-title:has-text("截图素材")')).toBeVisible();
-    await expect(page.locator('.sidebar-title:has-text("画布背景")')).toBeVisible();
+    // 3. Verify clean tabbed sidebar navigation
+    await expect(page.locator('button[role="tab"]:has-text("画幅")')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("素材")')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("预设")')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("画布")')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("设备")')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("文字")')).toBeVisible();
   });
 
   test('should toggle sidebar collapse correctly', async ({ page }) => {
@@ -50,6 +54,7 @@ test.describe('MockupApp E2E Tests', () => {
   });
 
   test('should support title text editing', async ({ page }) => {
+    await page.locator('button[role="tab"]:has-text("文字")').click();
     const titleInput = page.locator('input[placeholder="请输入主标题"]');
     await expect(titleInput).toBeVisible();
 
@@ -62,6 +67,9 @@ test.describe('MockupApp E2E Tests', () => {
   });
 
   test('should apply preset layout and manage multiple devices', async ({ page }) => {
+    // Switch to Device inspector tab
+    await page.locator('button[role="tab"]:has-text("设备")').click();
+
     // 1. Select Double Bezel Preset Layout
     const doubleBtn = page.locator('button:has-text("双机左右")');
     await expect(doubleBtn).toBeVisible();
@@ -72,12 +80,12 @@ test.describe('MockupApp E2E Tests', () => {
     await expect(page.locator('button:has-text("设备 2")')).toBeVisible();
 
     // 3. Add a third device
-    const addDeviceBtn = page.locator('button:has-text("+ 新增")');
+    const addDeviceBtn = page.locator('button:has-text("新增")');
     await addDeviceBtn.click();
     await expect(page.locator('button:has-text("设备 3")')).toBeVisible();
 
     // 4. Delete the added device
-    await page.locator('button:has-text("删除当前选中的设备")').click();
+    await page.locator('button:has-text("删除当前设备")').click();
     await expect(page.locator('button:has-text("设备 3")')).not.toBeVisible();
   });
 
@@ -103,10 +111,12 @@ test.describe('MockupApp E2E Tests', () => {
 
   test('should support saving, applying and deleting custom design presets', async ({ page }) => {
     // 1. Enter custom title
+    await page.locator('button[role="tab"]:has-text("文字")').click();
     const titleInput = page.locator('input[placeholder="请输入主标题"]');
     await titleInput.fill('Preset Title Test');
 
-    // 2. Click Save Preset button, opens custom name-input modal
+    // 2. Switch to Presets tab and save preset
+    await page.locator('button[role="tab"]:has-text("预设")').click();
     const savePresetBtn = page.locator('button:has-text("保存当前风格为预设")');
     await expect(savePresetBtn).toBeVisible();
     await savePresetBtn.click();
@@ -128,9 +138,10 @@ test.describe('MockupApp E2E Tests', () => {
     await presetCard.click();
     await expect(titleInput).toHaveValue('Preset Title Test');
 
-    // 6. Delete the preset, opens custom confirmation modal
+    // 6. Hover card to reveal delete button, then confirm delete
+    await presetCard.hover();
     const deleteBtn = presetCard.locator('button[title="删除预设"]');
-    await deleteBtn.click();
+    await deleteBtn.click({ force: true });
     await page.locator('button:has-text("确定删除")').click();
 
     // 7. Verify preset is deleted
@@ -138,6 +149,7 @@ test.describe('MockupApp E2E Tests', () => {
   });
 
   test('should support undo/redo via header buttons', async ({ page }) => {
+    await page.locator('button[role="tab"]:has-text("文字")').click();
     const titleInput = page.locator('input[placeholder="请输入主标题"]');
     const undoBtn = page.locator('button[aria-label="撤销"]');
     const redoBtn = page.locator('button[aria-label="重做"]');
@@ -313,7 +325,7 @@ test.describe('MockupApp E2E Tests', () => {
 
     // 3. Test background gradient mode
     await page.locator('button:has-text("135°渐变")').click();
-    await expect(page.locator('text=渐变颜色设定')).toBeVisible();
+    await expect(page.locator('text=起始颜色')).toBeVisible();
 
     // 4. Test History saving via custom naming modal and drawer list
     await page.locator('button:has-text("保存当前方案到历史")').click();
@@ -365,20 +377,25 @@ test.describe('MockupApp E2E Tests', () => {
     await page.locator('button:has-text("隐私与条款")').click();
     await expect(page.locator('.compliance-toolkit')).toBeVisible();
 
-    // 2. Privacy policy is checked by default; fill questionnaire fields
+    // 2. Privacy policy is checked by default; advance to form step
     await expect(page.locator('.compliance-checklist-row').first().locator('input[type="checkbox"]')).toBeChecked();
+    await page.locator('button[role="tab"]:has-text("填写信息")').click();
 
     await page.locator('input[placeholder="例如 极简造物"]').fill('测试应用');
     await page.locator('input[placeholder="例如 张三"]').fill('张测试');
     await page.locator('input[placeholder="例如 support@example.com"]').fill('dev@example.com');
 
-    // 3. Select data types and third-party services
+    // 3. Expand collapsible groups and select data types & third-party services
+    await page.locator('.compliance-collapse-trigger:has-text("数据收集类型")').click();
     await page.locator('.legal-checkbox-row:has-text("电子邮箱地址")').click();
     await page.locator('.legal-checkbox-row:has-text("使用行为与诊断日志数据")').click();
+    await page.locator('.compliance-collapse-trigger:has-text("第三方服务与开发工具包")').click();
     await page.locator('.legal-checkbox-row:has-text("谷歌分析第四代服务")').click();
+    await page.locator('.compliance-collapse-trigger:has-text("隐私与地区合规选项")').click();
     await page.locator('.legal-checkbox-row:has-text("适用欧盟通用数据保护条例")').click();
 
-    // 4. Live preview renders the generated document with expected sections
+    // 4. Advance to preview step and check generated document sections
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(page.locator('.compliance-output-title:has-text("隐私政策")')).toBeVisible();
     await expect(page.locator('h4:has-text("第三方服务与开发工具包")')).toBeVisible();
     await expect(page.locator('h4:has-text("欧盟与英国用户的数据保护权利")')).toBeVisible();
@@ -400,37 +417,44 @@ test.describe('MockupApp E2E Tests', () => {
     const checkboxes = page.locator('.compliance-checklist-header input[type="checkbox"]');
     await expect(checkboxes).toHaveCount(7);
 
-    // Uncheck default privacy policy item -> questionnaire hides
+    // Uncheck default privacy policy item -> next steps disabled
     await page.locator('.compliance-checklist-row').first().locator('input[type="checkbox"]').uncheck();
-    await expect(page.locator('.compliance-questionnaire')).not.toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("填写信息")')).toBeDisabled();
+    await expect(page.locator('button[role="tab"]:has-text("预览导出")')).toBeDisabled();
 
-    // Checking a row reveals the shared questionnaire and output section
+    // Checking a row enables the shared questionnaire and output steps
     await page.locator('.compliance-checklist-row:has-text("账号与数据注销独立页") input[type="checkbox"]').check();
-    await expect(page.locator('.compliance-questionnaire')).toBeVisible();
+    await expect(page.locator('button[role="tab"]:has-text("填写信息")')).toBeEnabled();
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(page.locator('.compliance-output-section:has-text("账号与数据注销独立页") button:has-text("下载网页文件")')).toBeVisible();
   });
 
   test('Compliance Toolkit reuses shared questionnaire data for ATT, Nutrition Label, and Custom EULA', async ({ page }) => {
     await page.locator('button:has-text("隐私与条款")').click();
+    await page.locator('.compliance-checklist-row:has-text("追踪授权与系统权限话术矩阵") input[type="checkbox"]').check();
+    await page.locator('.compliance-checklist-row:has-text("隐私营养标签填表对照表") input[type="checkbox"]').check();
+    await page.locator('.compliance-checklist-row:has-text("自定义最终用户许可协议") input[type="checkbox"]').check();
+
+    await page.locator('button[role="tab"]:has-text("填写信息")').click();
     await page.locator('input[placeholder="例如 极简造物"]').fill('测试应用');
     await page.locator('input[placeholder="例如 张三"]').fill('张测试');
     await page.locator('input[placeholder="例如 support@example.com"]').fill('dev@example.com');
 
+    await page.locator('.compliance-collapse-trigger:has-text("数据收集类型")').click();
     await page.locator('.legal-checkbox-row:has-text("设备标识符与广告标识")').click();
+    await page.locator('.compliance-collapse-trigger:has-text("第三方服务与开发工具包")').click();
     await page.locator('.legal-checkbox-row:has-text("谷歌移动广告联盟")').click();
 
-    // 1. ATT row: applicable because device_id + AdMob were selected
-    await page.locator('.compliance-checklist-row:has-text("追踪授权与系统权限话术矩阵") input[type="checkbox"]').check();
+    // Preview step renders ATT, Nutrition Label, and default Custom EULA
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(page.locator('.compliance-output-section:has-text("个性化广告体验")')).toBeVisible();
-
-    // 2. Nutrition Label row: the selected data type is classified as "tracking" because an ad SDK is present
-    await page.locator('.compliance-checklist-row:has-text("隐私营养标签填表对照表") input[type="checkbox"]').check();
     await expect(page.locator('.compliance-output-section:has-text("用于追踪您的数据")')).toBeVisible();
-
-    // 3. Custom EULA row: default high-risk type is "无特殊高风险属性", switching to UGC injects the zero-tolerance clause
-    await page.locator('.compliance-checklist-row:has-text("自定义最终用户许可协议") input[type="checkbox"]').check();
     await expect(page.locator('.compliance-output-section:has-text("不良内容零容忍与社区治理政策")')).not.toBeVisible();
+
+    // Switch high-risk type to UGC in form step
+    await page.locator('button[role="tab"]:has-text("填写信息")').click();
     await page.locator('.compliance-fieldset label:has-text("用户生成内容与社区类")').click();
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(page.locator('.compliance-output-section:has-text("不良内容零容忍与社区治理政策")')).toBeVisible();
 
     const [download] = await Promise.all([
@@ -449,12 +473,16 @@ test.describe('MockupApp E2E Tests', () => {
     await expect(zipButton).not.toBeVisible();
 
     await page.locator('.compliance-checklist-row:has-text("自定义最终用户许可协议") input[type="checkbox"]').check();
+    await page.locator('button[role="tab"]:has-text("填写信息")').click();
     await page.locator('input[placeholder="例如 极简造物"]').fill('测试应用');
     await page.locator('input[placeholder="例如 张三"]').fill('张测试');
     await page.locator('input[placeholder="例如 support@example.com"]').fill('dev@example.com');
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(zipButton).not.toBeVisible();
 
+    await page.locator('button[role="tab"]:has-text("选择文档")').click();
     await page.locator('.compliance-checklist-row:has-text("账号与数据注销独立页") input[type="checkbox"]').check();
+    await page.locator('button[role="tab"]:has-text("预览导出")').click();
     await expect(zipButton).toBeVisible();
     await expect(zipButton).toContainText('已选 2 项');
 
@@ -483,6 +511,7 @@ test.describe('MockupApp E2E Tests', () => {
   test('should not crash when undoing page addition while on the newly added page', async ({ page }) => {
     // Initially 2 pages (P1, P2); add P3 -> activePageIndex becomes 2
     await page.locator('button:has-text("添加画幅")').click();
+    await page.locator('button[role="tab"]:has-text("文字")').click();
     const titleInput = page.locator('input[placeholder="请输入主标题"]');
     await expect(titleInput).toHaveValue('全新核心功能展示');
 

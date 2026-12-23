@@ -194,6 +194,7 @@ function App() {
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState<boolean>(false);
   const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState<boolean>(false);
   const [activeDeviceIndex, setActiveDeviceIndex] = useState<number>(0);
+  const [inspectorTab, setInspectorTab] = useState<'canvas' | 'device' | 'text'>('canvas');
 
   // Export States
   const [isExporting, setIsExporting] = useState<boolean>(false);
@@ -905,7 +906,14 @@ function App() {
         if (idx !== -1) {
           setActiveDeviceIndex(idx);
         }
+        setInspectorTab('device');
+      } else if (target?.data?.role === 'title' || target?.data?.role === 'subtitle') {
+        setInspectorTab('text');
       }
+    };
+
+    const handleSelectionCleared = () => {
+      setInspectorTab('canvas');
     };
 
     const handleTextEditingExited = (e: { target?: unknown }) => {
@@ -1013,6 +1021,7 @@ function App() {
     fabricCanvas.on('mouse:up', clearSnap);
     fabricCanvas.on('selection:created', handleObjectSelected);
     fabricCanvas.on('selection:updated', handleObjectSelected);
+    fabricCanvas.on('selection:cleared', handleSelectionCleared);
     fabricCanvas.on('text:editing:exited', handleTextEditingExited);
     return () => {
       fabricCanvas.off('object:moving', handleObjectMoving);
@@ -1020,6 +1029,7 @@ function App() {
       fabricCanvas.off('mouse:up', clearSnap);
       fabricCanvas.off('selection:created', handleObjectSelected);
       fabricCanvas.off('selection:updated', handleObjectSelected);
+      fabricCanvas.off('selection:cleared', handleSelectionCleared);
       fabricCanvas.off('text:editing:exited', handleTextEditingExited);
     };
   }, [fabricCanvas]);
@@ -1603,6 +1613,8 @@ function App() {
         {/* 右侧属性控制面板 */}
         <RightPropertiesPanel
           activeTool={activeTool}
+          inspectorTab={inspectorTab}
+          setInspectorTab={setInspectorTab}
           bgType={bgType}
           setBgType={setBgType}
           bgColor={bgColor}
@@ -1663,6 +1675,8 @@ function App() {
           iconHasAlpha={iconHasAlpha}
           iconForegroundScale={iconForegroundScale}
           setIconForegroundScale={setIconForegroundScale}
+          iconContentScale={iconContentScale}
+          setIconContentScale={setIconContentScale}
           iconBgMode={iconBgMode}
           setIconBgMode={setIconBgMode}
           iconBgGradient={iconBgGradient}
@@ -1719,7 +1733,7 @@ function App() {
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button className="ds-btn" style={{ flex: 1 }} onClick={() => setShowIconHistoryNameInput(false)}>取消</button>
                 <button
-                  className="ds-btn ds-btn-active"
+                  className="ds-btn ds-btn-primary"
                   style={{ flex: 1 }}
                   onClick={() => {
                     handleSaveIconHistory(iconHistoryNameValue);
@@ -1770,7 +1784,7 @@ function App() {
                   type="text"
                   className="ds-input"
                   style={{ paddingLeft: '30px', width: '100%' }}
-                  placeholder="搜索快捷键或使用提示…（覆盖全部四个模块）"
+                  placeholder="搜索快捷键或使用提示…"
                   value={helpSearchQuery}
                   onChange={(e) => setHelpSearchQuery(e.target.value)}
                   autoFocus
@@ -1799,7 +1813,7 @@ function App() {
                   const categories = Array.from(new Set(filtered.map((e) => e.category)));
                   return categories.map((category) => (
                     <div key={category}>
-                      <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--ink-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: '8px' }}>
                         {category}
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1813,7 +1827,7 @@ function App() {
                                 padding: '3px 8px',
                                 backgroundColor: 'var(--bg-tertiary)',
                                 border: '1px solid var(--border-primary)',
-                                borderRadius: '4px',
+                                borderRadius: 'var(--radius-sm)',
                                 color: 'var(--ink-primary)',
                                 whiteSpace: 'nowrap',
                                 flexShrink: 0,
@@ -1823,7 +1837,7 @@ function App() {
                             </div>
                           ) : (
                             <div key={i} style={{ display: 'flex', gap: '8px', fontSize: '13px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                              <Info size={13} strokeWidth={2} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--ink-tertiary)' }} />
+                              <Info size={13} strokeWidth={2} style={{ flexShrink: 0, marginTop: '3px', color: 'var(--ink-tertiary)' }} />
                               <span>{entry.desc}</span>
                             </div>
                           )
@@ -1834,7 +1848,7 @@ function App() {
                 })()}
               </div>
 
-              <button className="ds-btn ds-btn-active" style={{ width: '100%', flexShrink: 0 }} onClick={() => setShowHelpModal(false)}>
+              <button className="ds-btn ds-btn-primary" style={{ width: '100%', flexShrink: 0 }} onClick={() => setShowHelpModal(false)}>
                 知道了
               </button>
             </div>
@@ -1870,76 +1884,46 @@ function App() {
             gap: '20px',
             boxShadow: 'var(--shadow-lg)',
           }} onClick={(e) => e.stopPropagation()}>
-            <h3 id="icon-export-modal-title" style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', margin: 0, color: 'var(--ink-primary)' }}>
+            <h3 id="icon-export-modal-title" style={{ fontSize: '16px', margin: 0, color: 'var(--ink-primary)' }}>
               导出应用图标包
             </h3>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <span className="ds-label">{appMsg.modals.iconExportLabel}</span>
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '13px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg-primary)',
-                border: '1px solid var(--border-primary)',
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}>
+              <label className="legal-checkbox-row" style={{ padding: '10px 12px' }}>
                 <span style={{ color: 'var(--ink-primary)' }}>{appMsg.modals.iconExportIos}</span>
                 <input
                   type="checkbox"
                   checked={iconExportPlatforms.ios}
                   onChange={(e) => setIconExportPlatforms({ ...iconExportPlatforms, ios: e.target.checked })}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--ink-primary)' }}
+                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent)', flexShrink: 0 }}
                 />
               </label>
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '13px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg-primary)',
-                border: '1px solid var(--border-primary)',
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}>
+              <label className="legal-checkbox-row" style={{ padding: '10px 12px' }}>
                 <span style={{ color: 'var(--ink-primary)' }}>{appMsg.modals.iconExportAndroid}</span>
                 <input
                   type="checkbox"
                   checked={iconExportPlatforms.android}
                   onChange={(e) => setIconExportPlatforms({ ...iconExportPlatforms, android: e.target.checked })}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--ink-primary)' }}
+                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent)', flexShrink: 0 }}
                 />
               </label>
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '13px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg-primary)',
-                border: '1px solid var(--border-primary)',
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}>
+              <label className="legal-checkbox-row" style={{ padding: '10px 12px' }}>
                 <span style={{ color: 'var(--ink-primary)' }}>{appMsg.modals.iconExportSvg}</span>
                 <input
                   type="checkbox"
                   checked={includeSvgContainer}
                   onChange={(e) => setIncludeSvgContainer(e.target.checked)}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--ink-primary)' }}
+                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent)', flexShrink: 0 }}
                 />
               </label>
             </div>
 
-            <div style={{ fontSize: '12px', color: 'var(--ink-secondary)', opacity: 0.8, textAlign: 'center', borderTop: '1px solid var(--border-primary)', paddingTop: '8px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--ink-tertiary)', textAlign: 'center', borderTop: '1px solid var(--border-primary)', paddingTop: '10px' }}>
               {appMsg.modals.localProcessNotice}
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+            <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 className="ds-btn"
                 style={{ flex: 1 }}
@@ -1948,7 +1932,7 @@ function App() {
                 {appMsg.modals.cancel}
               </button>
               <button
-                className="ds-btn ds-btn-active"
+                className="ds-btn ds-btn-primary"
                 style={{ flex: 1 }}
                 onClick={runIconZipExport}
               >
@@ -1988,39 +1972,30 @@ function App() {
             gap: '20px',
             boxShadow: 'var(--shadow-lg)',
           }} onClick={(e) => e.stopPropagation()}>
-            <h3 id="export-modal-title" style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', margin: 0, color: 'var(--ink-primary)' }}>
+            <h3 id="export-modal-title" style={{ fontSize: '16px', margin: 0, color: 'var(--ink-primary)' }}>
               {appMsg.modals.screenshotExportTitle}
             </h3>
             
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <span className="ds-label">{appMsg.modals.screenshotExportLabel}</span>
               {EXPORT_PRESETS.map(preset => (
                 <label
                   key={preset.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontSize: '13px',
-                    padding: '8px 12px',
-                    backgroundColor: 'var(--bg-primary)',
-                    border: '1px solid var(--border-primary)',
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                  }}
+                  className="legal-checkbox-row"
+                  style={{ padding: '10px 12px' }}
                 >
                   <span style={{ color: 'var(--ink-primary)' }}>{preset.name}</span>
                   <input
                     type="checkbox"
                     checked={exportSizes[preset.id] || false}
                     onChange={(e) => setExportSizes({ ...exportSizes, [preset.id]: e.target.checked })}
-                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--ink-primary)' }}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent)', flexShrink: 0 }}
                   />
                 </label>
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+            <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 className="ds-btn"
                 style={{ flex: 1 }}
@@ -2029,7 +2004,7 @@ function App() {
                 {appMsg.modals.cancel}
               </button>
               <button
-                className="ds-btn ds-btn-active"
+                className="ds-btn ds-btn-primary"
                 style={{ flex: 1 }}
                 onClick={runZipExport}
               >
@@ -2071,7 +2046,7 @@ function App() {
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', margin: 0 }}>
+              <h3 style={{ fontSize: '16px', margin: 0 }}>
                 {appMsg.modals.iconExportSuccessTitle}
               </h3>
               
@@ -2091,8 +2066,8 @@ function App() {
               </div>
 
               <button
-                className="ds-btn ds-btn-active"
-                style={{ width: '100%', height: '36px', marginTop: '8px' }}
+                className="ds-btn ds-btn-primary"
+                style={{ width: '100%', height: '36px', marginTop: '4px' }}
                 onClick={() => {
                   setIsExporting(false);
                   setExportProgress('');
@@ -2105,10 +2080,10 @@ function App() {
           ) : (
             <>
               <div style={{
-                width: '40px',
-                height: '40px',
-                border: '2px solid var(--border-primary)',
-                borderTopColor: 'var(--ink-primary)',
+                width: '36px',
+                height: '36px',
+                border: '2px solid rgba(255, 255, 255, 0.25)',
+                borderTopColor: 'var(--accent)',
                 borderRadius: '50%',
                 animation: 'spin 0.8s linear infinite',
               }} />
@@ -2118,7 +2093,7 @@ function App() {
                   100% { transform: rotate(360deg); }
                 }
               `}</style>
-              <span style={{ fontSize: '14px', letterSpacing: '0.05em' }}>{exportProgress}</span>
+              <span style={{ fontSize: '13px', letterSpacing: '0.02em' }}>{exportProgress}</span>
             </>
           )}
         </div>
@@ -2165,23 +2140,24 @@ function App() {
             bottom: '24px',
             left: '50%',
             transform: 'translateX(-50%)',
-            backgroundColor: 'var(--bg-tertiary)',
+            backgroundColor: 'var(--bg-secondary)',
             color: 'var(--ink-primary)',
             border: '1px solid var(--border-primary)',
-            padding: '12px 16px 12px 24px',
+            borderRadius: 'var(--radius-full)',
+            padding: '10px 14px 10px 20px',
             fontSize: '13px',
             zIndex: 'var(--z-toast)',
             boxShadow: 'var(--shadow-lg)',
             display: 'flex',
             alignItems: 'center',
-            gap: '16px',
+            gap: '12px',
           }}
         >
           <span>{toast.message}</span>
           {toast.actionLabel && toast.onAction && (
             <button
               className="ds-btn ds-btn-active"
-              style={{ padding: '4px 10px', fontSize: '12px', flexShrink: 0 }}
+              style={{ padding: '4px 10px', fontSize: '12px', borderRadius: 'var(--radius-full)', flexShrink: 0 }}
               onClick={() => {
                 toast.onAction?.();
                 setToast(null);

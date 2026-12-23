@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useId, isValidElement, cloneElement } from 'react';
-import { Copy, Download, FileText, AlertTriangle } from 'lucide-react';
+import { Copy, Download, FileText, AlertTriangle, ChevronDown, ArrowRight, ArrowLeft } from 'lucide-react';
 import JSZip from 'jszip';
 import { getMessages, formatMessage } from '../i18n';
 import {
@@ -138,8 +138,33 @@ function CheckboxField({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-function FormSectionTitle({ children, first }: { children: React.ReactNode; first?: boolean }) {
-  return <h3 className={`compliance-form-section-title ${first ? 'is-first' : ''}`}>{children}</h3>;
+function CollapsibleFormCard({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="compliance-form-card">
+      <button
+        type="button"
+        className="compliance-collapse-trigger"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <span>{title}</span>
+        <ChevronDown
+          size={15}
+          style={{
+            color: 'var(--ink-tertiary)',
+            transition: 'transform 0.16s ease',
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+          }}
+        />
+      </button>
+      {open && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ComplianceOutputSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -213,10 +238,13 @@ function CustomServiceEditor({ services, onChange }: { services: CustomService[]
 // Main workspace
 // ============================================================================
 
+type ComplianceStep = 'select' | 'form' | 'preview';
+
 export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string) => void }) {
   const [draft, setDraft] = useState<MasterDraft>(loadMasterDraft);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [state, setState] = useState<ToolkitState>(loadToolkitState);
+  const [step, setStep] = useState<ComplianceStep>('select');
 
   const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
@@ -285,78 +313,140 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
 
   return (
     <div className="compliance-toolkit">
-      <p className="compliance-toolkit-intro">
-        {m.intro}
-      </p>
+      {/* Sticky 3-step segmented navigation */}
+      <div className="compliance-steps-bar">
+        <div className="ds-segmented" role="tablist" aria-label="合规工具步骤">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 'select'}
+            className={`ds-segmented-item ${step === 'select' ? 'is-active' : ''}`}
+            onClick={() => setStep('select')}
+          >
+            选择文档
+            {checkedIds.length > 0 && (
+              <span style={{ fontSize: '10px', opacity: 0.65 }}>{checkedIds.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 'form'}
+            className={`ds-segmented-item ${step === 'form' ? 'is-active' : ''}`}
+            disabled={!anyChecked}
+            style={{ opacity: anyChecked ? 1 : 0.45, cursor: anyChecked ? 'pointer' : 'not-allowed' }}
+            onClick={() => anyChecked && setStep('form')}
+          >
+            填写信息
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 'preview'}
+            className={`ds-segmented-item ${step === 'preview' ? 'is-active' : ''}`}
+            disabled={!anyChecked}
+            style={{ opacity: anyChecked ? 1 : 0.45, cursor: anyChecked ? 'pointer' : 'not-allowed' }}
+            onClick={() => anyChecked && setStep('preview')}
+          >
+            预览导出
+          </button>
+        </div>
+      </div>
 
-      <ul className="compliance-checklist">
-        {ROWS.map((row) => (
-          <li key={row.id} className="compliance-checklist-row">
-            <label className="compliance-checklist-header">
-              <input type="checkbox" checked={state.checked[row.id]} onChange={() => toggleRow(row.id)} />
-              <span className="compliance-checklist-titles">
-                <span className="compliance-checklist-title">{row.title}</span>
-                <span className="compliance-checklist-desc">{row.description}</span>
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-
-      {anyChecked && (
+      {/* STEP 1: Select documents */}
+      {step === 'select' && (
         <>
-          <div className="compliance-questionnaire">
-            <FormSectionTitle first>{m.form.devInfoSection}</FormSectionTitle>
-            <FieldGroup label={m.form.appName} required error={appNameError}>
-              <input className="ds-input" value={draft.appName} onChange={(e) => updateDraft({ appName: e.target.value })} onBlur={() => touchField('appName')} placeholder={m.form.appNamePlaceholder} />
-            </FieldGroup>
-            <FieldGroup label={m.form.ownerType}>
-              <select className="ds-select" value={draft.ownerType} onChange={(e) => updateDraft({ ownerType: e.target.value as MasterDraft['ownerType'] })}>
-                <option value="individual">{m.form.ownerIndividual}</option>
-                <option value="company">{m.form.ownerCompany}</option>
-              </select>
-            </FieldGroup>
-            {draft.ownerType === 'individual' ? (
-              <FieldGroup label={m.form.developerName} required error={ownerNameError}>
-                <input className="ds-input" value={draft.developerName} onChange={(e) => updateDraft({ developerName: e.target.value })} onBlur={() => touchField('developerName')} placeholder={m.form.developerNamePlaceholder} />
+          <p className="compliance-toolkit-intro">{m.intro}</p>
+          <ul className="compliance-checklist">
+            {ROWS.map((row) => (
+              <li
+                key={row.id}
+                className={`compliance-checklist-row ${state.checked[row.id] ? 'is-checked' : ''}`}
+              >
+                <label className="compliance-checklist-header">
+                  <input type="checkbox" checked={state.checked[row.id]} onChange={() => toggleRow(row.id)} />
+                  <span className="compliance-checklist-titles">
+                    <span className="compliance-checklist-title">{row.title}</span>
+                    <span className="compliance-checklist-desc">{row.description}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="compliance-step-footer">
+            <span style={{ fontSize: '12px', color: 'var(--ink-tertiary)' }}>
+              {anyChecked ? `已选 ${checkedIds.length} 项文档，共享同一份问卷` : '请至少勾选 1 项需要生成的文档'}
+            </span>
+            <button
+              type="button"
+              className="ds-btn ds-btn-primary"
+              disabled={!anyChecked}
+              onClick={() => setStep('form')}
+            >
+              <span>下一步：填写信息</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* STEP 2: Fill shared questionnaire */}
+      {step === 'form' && anyChecked && (
+        <div className="compliance-questionnaire">
+          <CollapsibleFormCard title={m.form.devInfoSection} defaultOpen>
+            <div className="compliance-form-grid">
+              <FieldGroup label={m.form.appName} required error={appNameError}>
+                <input className="ds-input" value={draft.appName} onChange={(e) => updateDraft({ appName: e.target.value })} onBlur={() => touchField('appName')} placeholder={m.form.appNamePlaceholder} />
               </FieldGroup>
-            ) : (
-              <>
+              <FieldGroup label={m.form.contactEmail} required error={emailError}>
+                <input type="email" className="ds-input" value={draft.contactEmail} onChange={(e) => updateDraft({ contactEmail: e.target.value })} onBlur={() => touchField('contactEmail')} placeholder={m.form.contactEmailPlaceholder} />
+              </FieldGroup>
+              <FieldGroup label={m.form.ownerType}>
+                <select className="ds-select" value={draft.ownerType} onChange={(e) => updateDraft({ ownerType: e.target.value as MasterDraft['ownerType'] })}>
+                  <option value="individual">{m.form.ownerIndividual}</option>
+                  <option value="company">{m.form.ownerCompany}</option>
+                </select>
+              </FieldGroup>
+              {draft.ownerType === 'individual' ? (
+                <FieldGroup label={m.form.developerName} required error={ownerNameError}>
+                  <input className="ds-input" value={draft.developerName} onChange={(e) => updateDraft({ developerName: e.target.value })} onBlur={() => touchField('developerName')} placeholder={m.form.developerNamePlaceholder} />
+                </FieldGroup>
+              ) : (
                 <FieldGroup label={m.form.companyName} required error={ownerNameError}>
                   <input className="ds-input" value={draft.companyName} onChange={(e) => updateDraft({ companyName: e.target.value })} onBlur={() => touchField('companyName')} placeholder={m.form.companyNamePlaceholder} />
                 </FieldGroup>
+              )}
+              {draft.ownerType === 'company' && (
                 <FieldGroup label={m.form.businessAddress}>
                   <input className="ds-input" value={draft.businessAddress} onChange={(e) => updateDraft({ businessAddress: e.target.value })} placeholder={m.form.businessAddressPlaceholder} />
                 </FieldGroup>
-              </>
-            )}
-            <FieldGroup label={m.form.websiteUrl}>
-              <input className="ds-input" value={draft.websiteUrl} onChange={(e) => updateDraft({ websiteUrl: e.target.value })} placeholder={m.form.websiteUrlPlaceholder} />
-            </FieldGroup>
-            <FieldGroup label={m.form.contactEmail} required error={emailError}>
-              <input type="email" className="ds-input" value={draft.contactEmail} onChange={(e) => updateDraft({ contactEmail: e.target.value })} onBlur={() => touchField('contactEmail')} placeholder={m.form.contactEmailPlaceholder} />
-            </FieldGroup>
-            <FieldGroup label={m.form.effectiveDate}>
-              <input type="date" className="ds-input" value={draft.effectiveDate} onChange={(e) => updateDraft({ effectiveDate: e.target.value })} />
-            </FieldGroup>
-            <FieldGroup label={m.form.appType}>
-              <select className="ds-select" value={draft.appType} onChange={(e) => updateDraft({ appType: e.target.value as MasterDraft['appType'] })}>
-                <option value="free">{m.form.appTypeFree}</option>
-                <option value="open_source">{m.form.appTypeOpenSource}</option>
-                <option value="freemium">{m.form.appTypeFreemium}</option>
-                <option value="ad_supported">{m.form.appTypeAdSupported}</option>
-                <option value="commercial">{m.form.appTypeCommercial}</option>
-              </select>
-            </FieldGroup>
-            <FieldGroup label={m.form.platform}>
-              <select className="ds-select" value={draft.platform} onChange={(e) => updateDraft({ platform: e.target.value as MasterDraft['platform'] })}>
-                {Object.entries(PLATFORM_LABELS).map(([id, label]) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
-            </FieldGroup>
+              )}
+              <FieldGroup label={m.form.websiteUrl}>
+                <input className="ds-input" value={draft.websiteUrl} onChange={(e) => updateDraft({ websiteUrl: e.target.value })} placeholder={m.form.websiteUrlPlaceholder} />
+              </FieldGroup>
+              <FieldGroup label={m.form.effectiveDate}>
+                <input type="date" className="ds-input" value={draft.effectiveDate} onChange={(e) => updateDraft({ effectiveDate: e.target.value })} />
+              </FieldGroup>
+              <FieldGroup label={m.form.appType}>
+                <select className="ds-select" value={draft.appType} onChange={(e) => updateDraft({ appType: e.target.value as MasterDraft['appType'] })}>
+                  <option value="free">{m.form.appTypeFree}</option>
+                  <option value="open_source">{m.form.appTypeOpenSource}</option>
+                  <option value="freemium">{m.form.appTypeFreemium}</option>
+                  <option value="ad_supported">{m.form.appTypeAdSupported}</option>
+                  <option value="commercial">{m.form.appTypeCommercial}</option>
+                </select>
+              </FieldGroup>
+              <FieldGroup label={m.form.platform}>
+                <select className="ds-select" value={draft.platform} onChange={(e) => updateDraft({ platform: e.target.value as MasterDraft['platform'] })}>
+                  {Object.entries(PLATFORM_LABELS).map(([id, label]) => (
+                    <option key={id} value={id}>{label}</option>
+                  ))}
+                </select>
+              </FieldGroup>
+            </div>
+          </CollapsibleFormCard>
 
-            <FormSectionTitle>{m.form.dataTypesSection}</FormSectionTitle>
+          <CollapsibleFormCard title={m.form.dataTypesSection}>
             <div className="legal-checkbox-grid">
               {DATA_TYPE_CATALOG.map((d) => (
                 <CheckboxField
@@ -372,10 +462,11 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
             <FieldGroup label={m.form.customDataTypes}>
               <input className="ds-input" value={draft.customDataTypes} onChange={(e) => updateDraft({ customDataTypes: e.target.value })} />
             </FieldGroup>
+          </CollapsibleFormCard>
 
-            <FormSectionTitle>{m.form.sdkSection}</FormSectionTitle>
+          <CollapsibleFormCard title={m.form.sdkSection}>
             {SERVICE_CATALOG.map((group) => (
-              <div key={group.category} style={{ marginBottom: '8px' }}>
+              <div key={group.category} style={{ marginBottom: '4px' }}>
                 <span className="ds-label" style={{ display: 'block', marginBottom: '6px' }}>{group.category}</span>
                 <div className="legal-checkbox-grid">
                   {group.services.map((svc) => (
@@ -392,62 +483,95 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
               </div>
             ))}
             <CustomServiceEditor services={draft.customServices} onChange={(customServices) => updateDraft({ customServices })} />
+          </CollapsibleFormCard>
 
-            <FormSectionTitle>{m.form.serviceDescSection}</FormSectionTitle>
+          <CollapsibleFormCard title={m.form.serviceDescSection}>
             <FieldGroup label={m.form.serviceDescLabel}>
-              <textarea className="ds-input" rows={4} value={draft.serviceDescription} onChange={(e) => updateDraft({ serviceDescription: e.target.value })} placeholder={m.form.serviceDescPlaceholder} />
+              <textarea className="ds-input" rows={3} value={draft.serviceDescription} onChange={(e) => updateDraft({ serviceDescription: e.target.value })} placeholder={m.form.serviceDescPlaceholder} />
             </FieldGroup>
-            <CheckboxField label={m.form.requiresAccount} checked={draft.requiresAccount} onChange={(v) => updateDraft({ requiresAccount: v })} />
-            <CheckboxField label={m.form.hasUgc} checked={draft.hasUGC} onChange={(v) => updateDraft({ hasUGC: v })} />
-            <CheckboxField label={m.form.hasSubscriptions} checked={draft.hasSubscriptions} onChange={(v) => updateDraft({ hasSubscriptions: v })} />
+            <div className="legal-checkbox-grid">
+              <CheckboxField label={m.form.requiresAccount} checked={draft.requiresAccount} onChange={(v) => updateDraft({ requiresAccount: v })} />
+              <CheckboxField label={m.form.hasUgc} checked={draft.hasUGC} onChange={(v) => updateDraft({ hasUGC: v })} />
+              <CheckboxField label={m.form.hasSubscriptions} checked={draft.hasSubscriptions} onChange={(v) => updateDraft({ hasSubscriptions: v })} />
+            </div>
+          </CollapsibleFormCard>
 
-            <FormSectionTitle>{m.form.complianceOptionsSection}</FormSectionTitle>
-            <CheckboxField label={m.form.gdpr} checked={draft.gdpr} onChange={(v) => updateDraft({ gdpr: v })} />
-            <CheckboxField label={m.form.ccpa} checked={draft.ccpa} onChange={(v) => updateDraft({ ccpa: v })} />
-            <CheckboxField label={m.form.coppa} checked={draft.coppa} onChange={(v) => updateDraft({ coppa: v })} />
-            <CheckboxField label={m.form.aiUsed} checked={draft.isAIUsed} onChange={(v) => updateDraft({ isAIUsed: v })} />
-            <CheckboxField label={m.form.locationTracked} checked={draft.isLocationTracked} onChange={(v) => updateDraft({ isLocationTracked: v })} />
-            <CheckboxField label={m.form.dsa} checked={draft.isDsa} onChange={(v) => updateDraft({ isDsa: v })} />
+          <CollapsibleFormCard title={m.form.complianceOptionsSection}>
+            <div className="legal-checkbox-grid">
+              <CheckboxField label={m.form.gdpr} checked={draft.gdpr} onChange={(v) => updateDraft({ gdpr: v })} />
+              <CheckboxField label={m.form.ccpa} checked={draft.ccpa} onChange={(v) => updateDraft({ ccpa: v })} />
+              <CheckboxField label={m.form.coppa} checked={draft.coppa} onChange={(v) => updateDraft({ coppa: v })} />
+              <CheckboxField label={m.form.aiUsed} checked={draft.isAIUsed} onChange={(v) => updateDraft({ isAIUsed: v })} />
+              <CheckboxField label={m.form.locationTracked} checked={draft.isLocationTracked} onChange={(v) => updateDraft({ isLocationTracked: v })} />
+              <CheckboxField label={m.form.dsa} checked={draft.isDsa} onChange={(v) => updateDraft({ isDsa: v })} />
+              <CheckboxField label={m.form.hasUserAccounts} checked={draft.hasUserAccounts} onChange={(v) => updateDraft({ hasUserAccounts: v })} />
+            </div>
             {(draft.gdpr || draft.isDsa) && (
               <FieldGroup label={m.form.euRep}>
                 <input className="ds-input" value={draft.euRepresentative} onChange={(e) => updateDraft({ euRepresentative: e.target.value })} placeholder={m.form.euRepPlaceholder} />
               </FieldGroup>
             )}
-            <CheckboxField label={m.form.hasUserAccounts} checked={draft.hasUserAccounts} onChange={(v) => updateDraft({ hasUserAccounts: v })} />
             {draft.hasUserAccounts && (
               <FieldGroup label={m.form.deletionInstructions}>
                 <textarea className="ds-input" rows={2} value={draft.deletionInstructions} onChange={(e) => updateDraft({ deletionInstructions: e.target.value })} placeholder={m.form.deletionPlaceholder} />
               </FieldGroup>
             )}
             <FieldGroup label={m.form.retention}>
-              <textarea className="ds-input" rows={3} value={draft.retention} onChange={(e) => updateDraft({ retention: e.target.value })} />
+              <textarea className="ds-input" rows={2} value={draft.retention} onChange={(e) => updateDraft({ retention: e.target.value })} />
             </FieldGroup>
+            <div className="compliance-form-grid">
+              <FieldGroup label={m.form.governingLaw}>
+                <input className="ds-input" value={draft.governingLaw} onChange={(e) => updateDraft({ governingLaw: e.target.value })} placeholder={m.form.governingLawPlaceholder} />
+              </FieldGroup>
+              <FieldGroup label={m.form.minimumAge}>
+                <input type="number" min={0} className="ds-input" value={draft.minimumAge} onChange={(e) => updateDraft({ minimumAge: e.target.value })} />
+              </FieldGroup>
+            </div>
+          </CollapsibleFormCard>
 
-            <FormSectionTitle>{m.form.lawSection}</FormSectionTitle>
-            <FieldGroup label={m.form.governingLaw}>
-              <input className="ds-input" value={draft.governingLaw} onChange={(e) => updateDraft({ governingLaw: e.target.value })} placeholder={m.form.governingLawPlaceholder} />
-            </FieldGroup>
-            <FieldGroup label={m.form.minimumAge}>
-              <input type="number" min={0} className="ds-input" value={draft.minimumAge} onChange={(e) => updateDraft({ minimumAge: e.target.value })} />
-            </FieldGroup>
+          {state.checked.eula && (
+            <CollapsibleFormCard title={m.form.highRiskSection} defaultOpen>
+              <fieldset className="compliance-fieldset">
+                <legend className="ds-label">{m.form.highRiskLegend}</legend>
+                <div className="legal-checkbox-grid">
+                  {(Object.keys(HIGH_RISK_TYPE_LABELS) as HighRiskType[]).map((type) => (
+                    <label key={type} className="legal-checkbox-row">
+                      <span>{HIGH_RISK_TYPE_LABELS[type]}</span>
+                      <input type="radio" name="high-risk-type" checked={state.highRiskType === type} onChange={() => setHighRiskType(type)} />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </CollapsibleFormCard>
+          )}
 
-            {state.checked.eula && (
-              <>
-                <FormSectionTitle>{m.form.highRiskSection}</FormSectionTitle>
-                <fieldset className="compliance-fieldset">
-                  <legend className="ds-label">{m.form.highRiskLegend}</legend>
-                  <div className="legal-checkbox-grid">
-                    {(Object.keys(HIGH_RISK_TYPE_LABELS) as HighRiskType[]).map((type) => (
-                      <label key={type} className="legal-checkbox-row">
-                        <span>{HIGH_RISK_TYPE_LABELS[type]}</span>
-                        <input type="radio" name="high-risk-type" checked={state.highRiskType === type} onChange={() => setHighRiskType(type)} />
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              </>
-            )}
+          <div className="compliance-step-footer">
+            <button type="button" className="ds-btn" onClick={() => setStep('select')}>
+              <ArrowLeft size={14} />
+              <span>上一步</span>
+            </button>
+            <button type="button" className="ds-btn ds-btn-primary" onClick={() => setStep('preview')}>
+              <span>下一步：预览导出</span>
+              <ArrowRight size={14} />
+            </button>
           </div>
+        </div>
+      )}
+
+      {/* STEP 3: Preview & Export */}
+      {step === 'preview' && anyChecked && (
+        <>
+          {checkedIds.length >= 2 && (
+            <div className="compliance-bundle-row">
+              <span style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
+                已生成 <strong style={{ color: 'var(--ink-primary)' }}>{checkedIds.length}</strong> 份合规文档，可逐项下载或一次打包
+              </span>
+              <button type="button" className="ds-btn ds-btn-primary" onClick={handleZipDownload}>
+                <Download size={14} aria-hidden="true" />
+                <span>{formatMessage(m.actions.bundleZip, { n: checkedIds.length })}</span>
+              </button>
+            </div>
+          )}
 
           <div className="compliance-outputs">
             {state.checked.privacy && (
@@ -487,14 +611,12 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
             )}
           </div>
 
-          {checkedIds.length >= 2 && (
-            <div className="compliance-bundle-row">
-              <button className="ds-btn ds-btn-active" onClick={handleZipDownload}>
-                <Download size={14} aria-hidden="true" />
-                <span>{formatMessage(m.actions.bundleZip, { n: checkedIds.length })}</span>
-              </button>
-            </div>
-          )}
+          <div className="compliance-step-footer">
+            <button type="button" className="ds-btn" onClick={() => setStep('form')}>
+              <ArrowLeft size={14} />
+              <span>返回修改信息</span>
+            </button>
+          </div>
         </>
       )}
     </div>

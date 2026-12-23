@@ -28,6 +28,7 @@ Clean, Premium, Developer-native. The UI should feel like a high-end developer t
 - **Contextual Intelligence**: Sensible, premium defaults are applied instantly. Extract color palettes directly from the user's screenshot to auto-generate matching gradients, typography weights, and shadows.
 
 ## Accessibility & Inclusion
-- **Developer-Native High Contrast**: High-contrast dark theme by default, ensuring optimal readability under typical developer coding conditions.
+- **Minimal Neutral + Klein Blue Contrast**: 极简中性色阶配合国际克莱因蓝（`#002FA7`）单一强调色，支持亮色/暗色双主题；暗色模式下强调色文字自动提亮以保证 ≥4.5:1 可读对比度。
+- **Progressive Disclosure & Context-Aware Editing**: 首屏仅呈现高频核心操作，低频参数默认折叠；画布选中元素自动切换右侧对应属性面板，降低认知负荷。
 - **Keyboard-Friendliness**: Key commands for canvas manipulation, panning, zooming, and navigating text inputs.
-- **Motion Restraint**: Option to disable heavy CSS transitions or canvas animations if reduced motion is preferred.
+- **Motion Restraint**: 尊重 `prefers-reduced-motion`，动画仅用于传达状态切换。

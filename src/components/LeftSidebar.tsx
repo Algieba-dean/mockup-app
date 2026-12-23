@@ -70,7 +70,7 @@ interface LeftSidebarProps {
   iconSizePreviews?: Array<{ size: number; dataUrl: string }>;
   onUploadIcon?: (file: File) => void;
 
-  // 画幅序列 (原底部 Dock，现迁移至左侧栏首个板块，为画布腾出完整高度)
+  // Pages
   pages: MockupPage[];
   activePageIndex: number;
   setActivePageIndex: (index: number) => void;
@@ -79,6 +79,8 @@ interface LeftSidebarProps {
   onDuplicatePage?: (index: number) => void;
   onReorderPages?: (fromIndex: number, toIndex: number) => void;
 }
+
+type LeftTab = 'pages' | 'assets' | 'presets';
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTool,
@@ -106,6 +108,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const iconFileInputRef = useRef<HTMLInputElement>(null);
+  const [activeTab, setActiveTab] = useState<LeftTab>('pages');
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -117,10 +120,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [confirmDeletePresetId, setConfirmDeletePresetId] = useState<string | null>(null);
   const [showPresetNameInput, setShowPresetNameInput] = useState(false);
   const [presetNameValue, setPresetNameValue] = useState('');
-
-  const triggerFileInput = () => {
-    fileInputRef.current?.click();
-  };
 
   const triggerSavePreset = () => {
     setPresetNameValue(formatMessage(appMsg.defaults.presetDefaultName, { n: customPresets.length + 1 }));
@@ -139,183 +138,213 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       {activeTool === 'screenshots' ? (
         <>
-          {/* 画幅序列：先选定要编辑的画幅，再决定素材与风格 */}
-          <AssetDock
-            pages={pages}
-            activePageIndex={activePageIndex}
-            setActivePageIndex={setActivePageIndex}
-            onAddPage={onAddPage}
-            onDeletePage={onDeletePage}
-            onDuplicatePage={onDuplicatePage}
-            onReorderPages={onReorderPages}
-          />
+          <div className="sidebar-sticky-tabs">
+            <div className="ds-segmented" role="tablist" aria-label="左侧栏视图">
+              <button
+                role="tab"
+                aria-selected={activeTab === 'pages'}
+                className={`ds-segmented-item ${activeTab === 'pages' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('pages')}
+              >
+                画幅
+              </button>
+              <button
+                role="tab"
+                aria-selected={activeTab === 'assets'}
+                className={`ds-segmented-item ${activeTab === 'assets' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('assets')}
+              >
+                素材
+                {screenshots.length > 0 && (
+                  <span style={{ fontSize: '10px', opacity: 0.65 }}>{screenshots.length}</span>
+                )}
+              </button>
+              <button
+                role="tab"
+                aria-selected={activeTab === 'presets'}
+                className={`ds-segmented-item ${activeTab === 'presets' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('presets')}
+              >
+                预设
+              </button>
+            </div>
+          </div>
 
-          {/* 素材上传 */}
-          <div className="sidebar-title">{m.screenshotAssets}</div>
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <button
-              className="ds-btn"
-              onClick={triggerFileInput}
-              style={{ width: '100%', borderStyle: 'dashed', height: '40px' }}
-            >
-              <Plus size={16} />
-              <span>{m.importScreenshots}</span>
-            </button>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
+          {activeTab === 'pages' && (
+            <AssetDock
+              pages={pages}
+              activePageIndex={activePageIndex}
+              setActivePageIndex={setActivePageIndex}
+              onAddPage={onAddPage}
+              onDeletePage={onDeletePage}
+              onDuplicatePage={onDuplicatePage}
+              onReorderPages={onReorderPages}
             />
+          )}
 
-            {screenshots.length === 0 ? (
-              <div style={{
-                border: '1px dashed var(--border-primary)',
-                padding: '30px 20px',
-                textAlign: 'center',
-                color: 'var(--ink-secondary)',
-                fontSize: '12px',
-              }}>
-                <ImageIcon size={24} style={{ margin: '0 auto 8px', strokeWidth: 1 }} />
-                {m.noScreenshots}
-              </div>
-            ) : (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: '8px',
-                marginTop: '8px'
-              }}>
-                {screenshots.map((src, index) => (
-                  <div
-                    key={index}
-                    onClick={() => onSelectScreenshot(index)}
-                    title={m.clickToBindDevice}
-                    style={{
-                      aspectRatio: '9/16',
-                      border: '1px solid',
-                      borderColor: selectedScreenshotIndex === index ? 'var(--border-focus)' : 'var(--border-primary)',
-                      cursor: 'pointer',
-                      overflow: 'hidden',
-                      position: 'relative',
-                      backgroundColor: 'var(--bg-tertiary)',
-                    }}
-                  >
-                    <img src={src} alt={`${m.screenshotAssets} ${index + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    {onDeleteScreenshot && (
+          {activeTab === 'assets' && (
+            <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <button
+                className="ds-btn"
+                onClick={() => fileInputRef.current?.click()}
+                style={{ width: '100%', borderStyle: 'dashed', height: '38px' }}
+              >
+                <Plus size={15} />
+                <span>{m.importScreenshots}</span>
+              </button>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept="image/*"
+                multiple
+                style={{ display: 'none' }}
+              />
+
+              {screenshots.length === 0 ? (
+                <div style={{
+                  border: '1px dashed var(--border-primary)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '32px 16px',
+                  textAlign: 'center',
+                  color: 'var(--ink-tertiary)',
+                  fontSize: '12px',
+                }}>
+                  <ImageIcon size={22} style={{ margin: '0 auto 8px', strokeWidth: 1.25 }} />
+                  <div>{m.noScreenshots}</div>
+                </div>
+              ) : (
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, 1fr)',
+                  gap: '10px',
+                }}>
+                  {screenshots.map((src, index) => (
+                    <div
+                      key={index}
+                      className="asset-card-wrapper"
+                      onClick={() => onSelectScreenshot(index)}
+                      title={m.clickToBindDevice}
+                      style={{
+                        aspectRatio: '9/16',
+                        border: '1px solid',
+                        borderRadius: 'var(--radius-md)',
+                        borderColor: selectedScreenshotIndex === index ? 'var(--accent)' : 'var(--border-primary)',
+                        boxShadow: selectedScreenshotIndex === index ? '0 0 0 2px var(--accent-soft)' : 'none',
+                        cursor: 'pointer',
+                        overflow: 'hidden',
+                        position: 'relative',
+                        backgroundColor: 'var(--bg-tertiary)',
+                      }}
+                    >
+                      <img src={src} alt={`${m.screenshotAssets} ${index + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      {onDeleteScreenshot && (
+                        <button
+                          type="button"
+                          className="asset-card-action"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteScreenshot(index);
+                          }}
+                          title={m.removeScreenshotTitle}
+                          aria-label={`${m.removeScreenshotTitle} ${index + 1}`}
+                          style={{
+                            position: 'absolute',
+                            top: '6px',
+                            right: '6px',
+                            width: '22px',
+                            height: '22px',
+                            padding: 0,
+                            border: '1px solid var(--border-primary)',
+                            borderRadius: 'var(--radius-sm)',
+                            backgroundColor: 'var(--bg-secondary)',
+                            color: 'var(--danger)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            boxShadow: 'var(--shadow-sm)',
+                          }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'presets' && (
+            <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <button
+                className="ds-btn"
+                onClick={triggerSavePreset}
+                style={{ width: '100%', height: '38px' }}
+              >
+                <Bookmark size={14} />
+                <span>{m.saveCurrentAsPreset}</span>
+              </button>
+
+              {customPresets.length === 0 ? (
+                <div style={{
+                  border: '1px dashed var(--border-primary)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '28px 16px',
+                  textAlign: 'center',
+                  color: 'var(--ink-tertiary)',
+                  fontSize: '12px',
+                }}>
+                  {m.noCustomPresets}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {customPresets.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className="asset-card-wrapper custom-preset-card"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '10px 12px',
+                        border: '1px solid var(--border-primary)',
+                        borderRadius: 'var(--radius-md)',
+                        backgroundColor: 'var(--bg-primary)',
+                        cursor: 'pointer',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                      }}
+                      onClick={() => onApplyPreset(preset)}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', overflow: 'hidden' }}>
+                        <span style={{ fontSize: '13px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {preset.name}
+                        </span>
+                        <span style={{ fontSize: '11px', color: 'var(--ink-tertiary)' }}>
+                          {preset.createdAt}
+                        </span>
+                      </div>
                       <button
-                        type="button"
+                        className="asset-card-action ds-btn ds-btn-danger-ghost ds-btn-icon-only"
+                        style={{ width: '26px', height: '26px', flexShrink: 0 }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onDeleteScreenshot(index);
+                          setConfirmDeletePresetId(preset.id);
                         }}
-                        title={m.removeScreenshotTitle}
-                        aria-label={`${m.removeScreenshotTitle} ${index + 1}`}
-                        style={{
-                          position: 'absolute',
-                          top: '2px',
-                          right: '2px',
-                          width: '20px',
-                          height: '20px',
-                          padding: 0,
-                          border: '1px solid var(--border-primary)',
-                          borderRadius: '50%',
-                          backgroundColor: 'var(--bg-primary)',
-                          color: 'var(--ink-primary)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                        }}
+                        title={m.deletePresetTitle}
                       >
-                        <Trash2 size={10} />
+                        <Trash2 size={12} />
                       </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 自定义风格预设 */}
-          <div className="sidebar-title">{m.customPresets}</div>
-          <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <button
-              className="ds-btn"
-              onClick={triggerSavePreset}
-              style={{ width: '100%', height: '40px', backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-primary)' }}
-            >
-              <Bookmark size={14} style={{ marginRight: '6px' }} />
-              <span>{m.saveCurrentAsPreset}</span>
-            </button>
-
-            {customPresets.length === 0 ? (
-              <div style={{
-                border: '1px dashed var(--border-primary)',
-                padding: '24px 16px',
-                textAlign: 'center',
-                color: 'var(--ink-secondary)',
-                fontSize: '12px',
-              }}>
-                {m.noCustomPresets}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {customPresets.map((preset) => (
-                  <div
-                    key={preset.id}
-                    className="custom-preset-card"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 12px',
-                      border: '1px solid var(--border-primary)',
-                      backgroundColor: 'var(--bg-secondary)',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      borderRadius: '4px',
-                    }}
-                    onClick={() => onApplyPreset(preset)}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', overflow: 'hidden' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {preset.name}
-                      </span>
-                      <span style={{ fontSize: '10px', color: 'var(--ink-secondary)' }}>
-                        {preset.createdAt}
-                      </span>
                     </div>
-                    <button
-                      className="ds-btn ds-btn-icon-only"
-                      style={{
-                        width: '26px',
-                        height: '26px',
-                        padding: 0,
-                        backgroundColor: 'transparent',
-                        borderColor: 'transparent',
-                        color: 'var(--ink-secondary)',
-                        transition: 'color 0.15s ease',
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmDeletePresetId(preset.id);
-                      }}
-                      title={m.deletePresetTitle}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <>
-          {/* 图标原图上传 */}
           <div className="sidebar-title">{m.iconSource}</div>
           <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <input
@@ -328,21 +357,22 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <button
               className="ds-btn"
               onClick={() => iconFileInputRef.current?.click()}
-              style={{ width: '100%', borderStyle: hasIconImage ? 'solid' : 'dashed', height: '40px' }}
+              style={{ width: '100%', borderStyle: hasIconImage ? 'solid' : 'dashed', height: '38px' }}
             >
-              {hasIconImage ? <RefreshCw size={14} /> : <Plus size={16} />}
+              {hasIconImage ? <RefreshCw size={14} /> : <Plus size={15} />}
               <span>{hasIconImage ? m.replaceIconSource : m.importIconSource}</span>
             </button>
 
             {!hasIconImage && (
               <div style={{
                 border: '1px dashed var(--border-primary)',
-                padding: '30px 20px',
+                borderRadius: 'var(--radius-md)',
+                padding: '30px 16px',
                 textAlign: 'center',
-                color: 'var(--ink-secondary)',
+                color: 'var(--ink-tertiary)',
                 fontSize: '12px',
               }}>
-                <ImageIcon size={24} style={{ margin: '0 auto 8px', strokeWidth: 1 }} />
+                <ImageIcon size={22} style={{ margin: '0 auto 8px', strokeWidth: 1.25 }} />
                 {m.noIconSource}
               </div>
             )}
@@ -373,6 +403,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                             width: `${boxPercent}%`,
                             aspectRatio: '1',
                             border: '1px solid var(--border-primary)',
+                            borderRadius: 'var(--radius-sm)',
                             backgroundColor: 'var(--bg-tertiary)',
                             display: 'flex',
                             alignItems: 'center',
@@ -386,7 +417,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                             />
                           </div>
                         </div>
-                        <span style={{ fontSize: '10px', color: 'var(--ink-secondary)' }}>{size}px</span>
+                        <span style={{ fontSize: '10px', color: 'var(--ink-tertiary)' }}>{size}px</span>
                       </div>
                     );
                   })}
@@ -396,6 +427,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </>
       )}
+
       {/* Custom preset delete confirmation */}
       {confirmDeletePresetId !== null && (
         <div
@@ -413,25 +445,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           onClick={() => setConfirmDeletePresetId(null)}
         >
           <FocusTrap onEscape={() => setConfirmDeletePresetId(null)}>
-          <div className="ds-panel" style={{
-            width: '300px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '16px',
-            boxShadow: 'var(--shadow-lg)',
-          }} onClick={(e) => e.stopPropagation()}>
-            <span style={{ fontSize: '14px', color: 'var(--ink-primary)' }}>
-              {formatMessage(m.confirmDeletePreset, { name: customPresets.find(p => p.id === confirmDeletePresetId)?.name || '' })}
-            </span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button className="ds-btn" style={{ flex: 1 }} onClick={() => setConfirmDeletePresetId(null)}>{appMsg.modals.cancel}</button>
-              <button className="ds-btn ds-btn-active" style={{ flex: 1 }} onClick={() => { onDeletePreset(confirmDeletePresetId); setConfirmDeletePresetId(null); }}>{appMsg.modals.confirmDelete}</button>
+            <div className="ds-panel" style={{
+              width: '300px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
+              boxShadow: 'var(--shadow-lg)',
+            }} onClick={(e) => e.stopPropagation()}>
+              <span style={{ fontSize: '14px', color: 'var(--ink-primary)' }}>
+                {formatMessage(m.confirmDeletePreset, { name: customPresets.find(p => p.id === confirmDeletePresetId)?.name || '' })}
+              </span>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="ds-btn" style={{ flex: 1 }} onClick={() => setConfirmDeletePresetId(null)}>{appMsg.modals.cancel}</button>
+                <button className="ds-btn ds-btn-primary" style={{ flex: 1 }} onClick={() => { onDeletePreset(confirmDeletePresetId); setConfirmDeletePresetId(null); }}>{appMsg.modals.confirmDelete}</button>
+              </div>
             </div>
-          </div>
           </FocusTrap>
         </div>
       )}
-      {/* Custom preset name input (replaces prompt()) */}
+
+      {/* Custom preset name input */}
       {showPresetNameInput && (
         <div
           role="dialog"
@@ -448,28 +481,29 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           onClick={() => { setShowPresetNameInput(false); setPresetNameValue(''); }}
         >
           <FocusTrap onEscape={() => { setShowPresetNameInput(false); setPresetNameValue(''); }}>
-          <div className="ds-panel" style={{
-            width: '320px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-            boxShadow: 'var(--shadow-lg)',
-          }} onClick={(e) => e.stopPropagation()}>
-            <label className="ds-label" htmlFor="preset-name-input">{m.presetNameLabel}</label>
-            <input
-              id="preset-name-input"
-              type="text"
-              className="ds-input"
-              value={presetNameValue}
-              onChange={(e) => setPresetNameValue(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') confirmSavePreset(); }}
-              placeholder={m.presetNamePlaceholder}
-            />
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button className="ds-btn" style={{ flex: 1 }} onClick={() => { setShowPresetNameInput(false); setPresetNameValue(''); }}>{appMsg.modals.cancel}</button>
-              <button className="ds-btn ds-btn-active" style={{ flex: 1 }} onClick={confirmSavePreset}>{m.savePreset}</button>
+            <div className="ds-panel" style={{
+              width: '320px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              boxShadow: 'var(--shadow-lg)',
+            }} onClick={(e) => e.stopPropagation()}>
+              <label className="ds-label" htmlFor="preset-name-input">{m.presetNameLabel}</label>
+              <input
+                id="preset-name-input"
+                type="text"
+                className="ds-input"
+                value={presetNameValue}
+                onChange={(e) => setPresetNameValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') confirmSavePreset(); }}
+                placeholder={m.presetNamePlaceholder}
+                autoFocus
+              />
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="ds-btn" style={{ flex: 1 }} onClick={() => { setShowPresetNameInput(false); setPresetNameValue(''); }}>{appMsg.modals.cancel}</button>
+                <button className="ds-btn ds-btn-primary" style={{ flex: 1 }} onClick={confirmSavePreset}>{m.savePreset}</button>
+              </div>
             </div>
-          </div>
           </FocusTrap>
         </div>
       )}
