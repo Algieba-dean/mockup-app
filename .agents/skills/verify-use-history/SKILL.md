@@ -12,7 +12,7 @@ This skill runs an exhaustive bounded state-space checker directly against the *
 - **Covered files & functions:**
   - `src/utils/useHistory.ts` (`useHistory`: `set`, `undo`, `redo`, `canUndo`, `canRedo`, `MAX_HISTORY`, `COALESCE_WINDOW_MS`)
   - Consumer context verified against: `src/App.tsx` (lines calling `useHistory` / `setPages` with functional updaters and `coalesceKey`), `src/main.tsx` (`<StrictMode>`)
-- **Last confirmed sync commit:** `eb23f392d3f7fe4136fe4a6c6eb34d47113cd1af`
+- **Last confirmed sync commit:** `734d48f16a516cbbcb6eef7dab469ae313d38090`
 - **When to run:** Run whenever a change touches `src/utils/useHistory.ts`, changes `MAX_HISTORY` or `COALESCE_WINDOW_MS`, adds or modifies how `src/App.tsx` calls `setPages`/`undo`/`redo`, or changes `<StrictMode>` mounting in `src/main.tsx`.
 - **Sync rule:** Move the sync commit hash above forward **only** after confirming that the checker's actions, constants (`MAX_HISTORY`, `COALESCE_WINDOW_MS`), and properties still accurately describe the code at the new commit.
 
@@ -59,24 +59,20 @@ No standalone model checker or SMT verifier (Java/TLC, Z3, Lean) is installed in
 - **Verified:** All sequences of length ≤ `--depth` (default 4: 2,800 sequences) over single-key non-coalesced `set`, no-op `set(prev => prev)`, two distinct `coalesceKey` values (`titleFontSize`, `bgColor`), a `600ms` clock step crossing `COALESCE_WINDOW_MS`, `undo`, and `redo` (with React `Object.is` bailout and batching simulated in `setState`), plus a 40-edit bound test (`P5`), a 29-edit + 5-no-op eviction test (`P6`), coalesced/batched `canUndo`/`canRedo` flag parity (`P8`), and `Ctrl+Alt+Z` vs `Ctrl+Z` keyboard shortcut checks (`P9`).
 - **Not verified:**
   - DOM keyboard shortcut filtering (`INPUT` / `TEXTAREA` / `SELECT` / `isContentEditable` in `useEffect`).
-  - React render batching when multiple `set`/`undo`/`redo` calls happen inside the same event handler tick without an intervening render.
+  - Arbitrary multi-call React render batching sequences beyond the targeted `batch(set(1), undo())` case in `P8`.
   - Deep object reference mutations or memory usage of `MockupPage[]` snapshots.
   - Sequences longer than `--depth` (use `--depth 5` or higher if a suspected bug needs longer chains).
   - Non-functional `set(directValue)` calls (though `src/App.tsx` uses functional updaters everywhere).
 
 ## Reading a Failure: Real Bug vs. Modeling Error
 
-1. Replay the printed `Shortest counterexample` by hand against `src/utils/useHistory.ts` (read `set`, `undo`, `redo`, and `skipRecordRef` / `pastRef` / `futureRef`).
+1. Replay the printed `Shortest counterexample` by hand against `src/utils/useHistory.ts` (read `commit`, `set`, `undo`, `redo`, and `stateRef` / `pastRef` / `futureRef`).
 2. Check whether `src/utils/useHistory.ts` changed how it uses React hooks (`useState`, `useRef`, `useCallback`, `useEffect`), `Date.now()`, or its constants (`MAX_HISTORY`, `COALESCE_WINDOW_MS`). If so, update the minimal hook runtime or constants in `scripts/check-use-history.mjs` first so the harness stays true to the code.
 3. If the counterexample genuinely reproduces in the code's own logic (or under `<StrictMode>`), treat it as a **real finding**. Do not weaken the property or harness to make it pass.
 4. When intentionally changing `useHistory`'s contract (for example, changing `MAX_HISTORY` or `COALESCE_WINDOW_MS`), update both `scripts/check-use-history.mjs` and the tables above, rerun the checker, and only then update the sync commit hash.
 
-## Known Baseline Findings at Sync Commit `eb23f392d3f7fe4136fe4a6c6eb34d47113cd1af`
+## Resolved Findings (fixed in `734d48f16a516cbbcb6eef7dab469ae313d38090`)
 
-At commit `eb23f392d3f7fe4136fe4a6c6eb34d47113cd1af`, `src/utils/useHistory.ts` **failed 3 properties**:
+At commit `eb23f392d3f7fe4136fe4a6c6eb34d47113cd1af`, `src/utils/useHistory.ts` failed `P1`–`P4`, `P6`–`P9` (specifically `skipRecordRef` leaking from `undo()`/`redo()` into `set()`, ref mutations inside `setState` updaters under React 19 `<StrictMode>`, missing `Object.is(next, prev)` guard on no-op `set()`, resetting coalesce refs before empty-stack returns, deriving `canUndo`/`canRedo` from refs across `Object.is` bailouts, and handling `Ctrl+Alt+Z`).
 
-- **`P1_EditAfterUndoClearsFuture`:** `set(v) -> undo() -> set(v)` left `canRedo=true`; calling `redo()` overwrote the new edit (`2`) with the discarded state (`1`). Cause: `undo()` set `skipRecordRef.current = true` inside its `setState` updater and nothing cleared it before the next `set(...)`.
-- **`P2_EditIsUndoable`:** `set(v) -> undo() -> set(v)` left `canUndo=false`; calling `undo()` did nothing and lost state `0`. Same root cause (`skipRecordRef` leak from `undo()`/`redo()` into the next `set()`).
-- **`P4_StrictModeParity`:** `set(v, { coalesceKey: 'titleFontSize' })` followed by `undo()` diverged under React 19 `<StrictMode>` (dev mode mounts `<App />` inside `<StrictMode>`). Cause: `pastRef.current` / `futureRef.current` / `lastPushTimeRef.current` / `lastCoalesceKeyRef.current` were mutated inside `setState` updaters, so double-invocation coalesced the second `set()` push and then double-popped `pastRef` during `undo()`, returning `1` instead of `0`.
-
-**Current working tree status:** All 9 properties (`P1`–`P9`) pass at `--depth 4` (2,800 sequences + bound, no-op eviction, coalesced/batched flag parity, and `AltGr` keyboard checks) after removing `skipRecordRef`, tracking latest state via `stateRef`, storing `{ state, canUndo, canRedo }` in React state via `commit()`, returning early on `Object.is(next, prev)` in `set()`, checking empty stacks before resetting coalesce refs in `undo()`/`redo()`, and ignoring `e.altKey` in keyboard shortcuts. Keep the sync commit at `eb23f392d3f7fe4136fe4a6c6eb34d47113cd1af` until the fix is committed.
+At sync commit `734d48f16a516cbbcb6eef7dab469ae313d38090`, all 9 properties (`P1`–`P9`) pass at `--depth 4` (2,800 sequences + bound, no-op eviction, coalesced/batched flag parity, and `AltGr` keyboard checks).
