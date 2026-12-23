@@ -4,64 +4,69 @@ const MAX_HISTORY = 30;
 const COALESCE_WINDOW_MS = 600;
 
 export function useHistory<T>(initial: T, isEnabled: boolean = true) {
-  const [state, setState] = useState<T>(initial);
+  const [history, setHistory] = useState<{ state: T; canUndo: boolean; canRedo: boolean }>({
+    state: initial,
+    canUndo: false,
+    canRedo: false,
+  });
+  const stateRef = useRef<T>(initial);
   const pastRef = useRef<T[]>([]);
   const futureRef = useRef<T[]>([]);
-  const skipRecordRef = useRef(false);
   const lastPushTimeRef = useRef<number>(0);
   const lastCoalesceKeyRef = useRef<string | undefined>(undefined);
 
-  const set = useCallback((updater: T | ((prev: T) => T), options?: { coalesceKey?: string }) => {
-    setState((prev) => {
-      const next = typeof updater === 'function' ? (updater as (prev: T) => T)(prev) : updater;
-      if (!skipRecordRef.current) {
-        const now = Date.now();
-        const key = options?.coalesceKey;
-        const shouldCoalesce =
-          !!key &&
-          key === lastCoalesceKeyRef.current &&
-          now - lastPushTimeRef.current < COALESCE_WINDOW_MS &&
-          pastRef.current.length > 0;
-        if (!shouldCoalesce) {
-          pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), prev];
-        }
-        lastPushTimeRef.current = now;
-        lastCoalesceKeyRef.current = key;
-        futureRef.current = [];
-      }
-      skipRecordRef.current = false;
-      return next;
+  const commit = useCallback((next: T) => {
+    stateRef.current = next;
+    setHistory({
+      state: next,
+      canUndo: pastRef.current.length > 0,
+      canRedo: futureRef.current.length > 0,
     });
   }, []);
+
+  const set = useCallback((updater: T | ((prev: T) => T), options?: { coalesceKey?: string }) => {
+    const prev = stateRef.current;
+    const next = typeof updater === 'function' ? (updater as (prev: T) => T)(prev) : updater;
+    if (Object.is(next, prev)) return;
+    const now = Date.now();
+    const key = options?.coalesceKey;
+    const shouldCoalesce =
+      !!key &&
+      key === lastCoalesceKeyRef.current &&
+      now - lastPushTimeRef.current < COALESCE_WINDOW_MS &&
+      pastRef.current.length > 0;
+    if (!shouldCoalesce) {
+      pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), prev];
+    }
+    lastPushTimeRef.current = now;
+    lastCoalesceKeyRef.current = key;
+    futureRef.current = [];
+    commit(next);
+  }, [commit]);
 
   const undo = useCallback(() => {
+    if (pastRef.current.length === 0) return;
     lastPushTimeRef.current = 0;
     lastCoalesceKeyRef.current = undefined;
-    setState((current) => {
-      if (pastRef.current.length === 0) return current;
-      const previous = pastRef.current[pastRef.current.length - 1];
-      pastRef.current = pastRef.current.slice(0, -1);
-      futureRef.current = [...futureRef.current, current];
-      skipRecordRef.current = true;
-      return previous;
-    });
-  }, []);
+    const current = stateRef.current;
+    const previous = pastRef.current[pastRef.current.length - 1];
+    pastRef.current = pastRef.current.slice(0, -1);
+    futureRef.current = [...futureRef.current, current];
+    commit(previous);
+  }, [commit]);
 
   const redo = useCallback(() => {
+    if (futureRef.current.length === 0) return;
     lastPushTimeRef.current = 0;
     lastCoalesceKeyRef.current = undefined;
-    setState((current) => {
-      if (futureRef.current.length === 0) return current;
-      const next = futureRef.current[futureRef.current.length - 1];
-      futureRef.current = futureRef.current.slice(0, -1);
-      pastRef.current = [...pastRef.current, current];
-      skipRecordRef.current = true;
-      return next;
-    });
-  }, []);
+    const current = stateRef.current;
+    const next = futureRef.current[futureRef.current.length - 1];
+    futureRef.current = futureRef.current.slice(0, -1);
+    pastRef.current = [...pastRef.current, current];
+    commit(next);
+  }, [commit]);
 
-  const canUndo = pastRef.current.length > 0;
-  const canRedo = futureRef.current.length > 0;
+  const { state, canUndo, canRedo } = history;
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -74,7 +79,7 @@ export function useHistory<T>(initial: T, isEnabled: boolean = true) {
         target.tagName === 'SELECT' ||
         target.isContentEditable
       );
-      if (isTyping) return;
+      if (isTyping || e.altKey) return;
 
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
