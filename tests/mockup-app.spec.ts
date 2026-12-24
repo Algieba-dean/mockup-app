@@ -637,6 +637,14 @@ test.describe('MockupApp E2E Tests', () => {
   });
 
   test('should sync icon zoom percentage and right panel slider on wheel zoom', async ({ page }) => {
+    const passiveWarnings: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.text().includes('passive event listener')) {
+        passiveWarnings.push(msg.text());
+      }
+    });
+
+    await page.setViewportSize({ width: 1280, height: 480 });
     await page.locator('button:has-text("图标生成")').click();
     await page.locator('aside.sidebar input[type="file"]').first().setInputFiles('example/09_multi_languages.png');
 
@@ -645,15 +653,24 @@ test.describe('MockupApp E2E Tests', () => {
     const canvasBox = await iconCanvas.boundingBox();
     expect(canvasBox).toBeTruthy();
 
+    const scrollContainer = page.locator('.viewport-canvas-wrapper:visible > div').first();
+    const metricsBefore = await scrollContainer.evaluate((el) => ({
+      scrollTop: el.scrollTop,
+      scrollable: el.scrollHeight > el.clientHeight,
+    }));
+    expect(metricsBefore.scrollable).toBe(true);
+
     const zoomValue = page.locator('.viewport-zoom-value:visible');
     const scaleLabel = page.locator('label[for="icon-content-scale"] .ds-label-value');
     await expect(zoomValue).toHaveText('100%');
     await expect(scaleLabel).toHaveText('100%');
 
     await page.mouse.move(canvasBox!.x + canvasBox!.width / 2, canvasBox!.y + canvasBox!.height / 2);
-    await page.mouse.wheel(0, -120);
+    await page.mouse.wheel(0, 120);
 
     await expect(zoomValue).not.toHaveText('100%');
     await expect(scaleLabel).toHaveText((await zoomValue.textContent())!);
+    await expect.poll(() => scrollContainer.evaluate((el) => el.scrollTop)).toBe(metricsBefore.scrollTop);
+    expect(passiveWarnings).toEqual([]);
   });
 });
