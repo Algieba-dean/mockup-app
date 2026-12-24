@@ -150,6 +150,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   const emptyStateFileRef = useRef<HTMLInputElement>(null);
   const iconFileRef = useRef<HTMLInputElement>(null);
   const iconFileEmptyRef = useRef<HTMLInputElement>(null);
+  const iconPreviewRef = useRef<HTMLDivElement>(null);
 
   const screenshotScrollRef = useRef<HTMLDivElement>(null);
   const userAdjustedZoomRef = useRef(false);
@@ -306,12 +307,18 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const zoomStep = 0.05;
-    const dir = e.deltaY < 0 ? 1 : -1;
-    setIconContentScale?.((prev) => Math.min(2.0, Math.max(0.5, prev + dir * zoomStep)));
-  };
+  useEffect(() => {
+    const el = iconPreviewRef.current;
+    if (!el) return;
+    const onIconWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const zoomStep = 0.05;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      setIconContentScale?.((prev) => Math.min(2.0, Math.max(0.5, prev + dir * zoomStep)));
+    };
+    el.addEventListener('wheel', onIconWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onIconWheel);
+  }, [hasIconImage, setIconContentScale]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const nudgeAmount = 0.01;
@@ -712,12 +719,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
 
               {/* 图标画布 + 遮罩预览层 */}
               <div
+                ref={iconPreviewRef}
                 tabIndex={0}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
-                onWheel={handleWheel}
                 onKeyDown={handleKeyDown}
                 aria-label={m.iconCanvasAria}
                 style={{
