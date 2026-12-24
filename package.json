@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "check:invariants": "node scripts/check-invariants.mjs && node .agents/skills/verify-use-history/scripts/check-use-history.mjs",
     "preview": "vite preview",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=\"${PLAYWRIGHT_BROWSERS_PATH-$PWD/tmp/playwright-browsers}\" playwright test"
   },

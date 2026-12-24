@@ -135,10 +135,22 @@ const ColorPickerRow: React.FC<{
 
 export type InspectorTab = 'canvas' | 'device' | 'text';
 
+interface PageUpdateFields {
+  bgType?: 'solid' | 'gradient' | 'image' | 'panoramic';
+  bgColor?: string;
+  bgGradient?: string[];
+  bgImageSrc?: string;
+  bgImageScale?: number;
+  bgBlur?: number;
+  showFrostedGlass?: boolean;
+  devices?: DeviceInstance[];
+}
+
 interface RightPropertiesPanelProps {
   activeTool: string;
   inspectorTab?: InspectorTab;
   setInspectorTab?: (tab: InspectorTab) => void;
+  updatePageBackground?: (fields: PageUpdateFields, options?: { coalesceKey?: string }) => void;
   bgType: 'solid' | 'gradient' | 'image' | 'panoramic';
   setBgType: (type: 'solid' | 'gradient' | 'image' | 'panoramic') => void;
   bgColor: string;
@@ -153,7 +165,7 @@ interface RightPropertiesPanelProps {
   showFrostedGlass: boolean;
   setShowFrostedGlass: (show: boolean) => void;
   devices: DeviceInstance[];
-  setDevices: (devices: DeviceInstance[]) => void;
+  setDevices: (devices: DeviceInstance[], options?: { coalesceKey?: string }) => void;
   screenshots: string[];
   activeDeviceIndex?: number;
   setActiveDeviceIndex?: (idx: number) => void;
@@ -212,6 +224,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   activeTool,
   inspectorTab: controlledTab,
   setInspectorTab: setControlledTab,
+  updatePageBackground,
   bgType,
   setBgType,
   bgColor,
@@ -299,9 +312,9 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
 
   const activeDevice = devices[activeDeviceIndex] || devices[0];
 
-  const updateActiveDevice = (fields: Partial<DeviceInstance>) => {
+  const updateActiveDevice = (fields: Partial<DeviceInstance>, options?: { coalesceKey?: string }) => {
     const idx = devices[activeDeviceIndex] ? activeDeviceIndex : 0;
-    setDevices(devices.map((dev, i) => (i === idx ? { ...dev, ...fields } : dev)));
+    setDevices(devices.map((dev, i) => (i === idx ? { ...dev, ...fields } : dev)), options);
   };
 
   const applyPresetLayout = (presetType: 'single' | 'double' | 'skew') => {
@@ -329,15 +342,21 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   };
 
   const handleCustomBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result && typeof event.target.result === 'string') {
-          setBgImageSrc(event.target.result);
-          setBgImageScale?.(1);
+          if (updatePageBackground) {
+            updatePageBackground({ bgImageSrc: event.target.result, bgImageScale: 1 });
+          } else {
+            setBgImageSrc(event.target.result);
+            setBgImageScale?.(1);
+          }
         }
       };
-      reader.readAsDataURL(e.target.files[0]);
+      reader.readAsDataURL(file);
     }
   };
 
@@ -369,8 +388,12 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
     }
     try {
       const [c1, c2] = await extractPaletteFromImage(activeScreenshot);
-      setBgType('gradient');
-      setBgGradient([c1, c2]);
+      if (updatePageBackground) {
+        updatePageBackground({ bgType: 'gradient', bgGradient: [c1, c2] });
+      } else {
+        setBgType('gradient');
+        setBgGradient([c1, c2]);
+      }
       showToast?.('已自动提取主色并应用渐变背景');
     } catch {
       showToast?.('色彩提取失败，请重试');
@@ -470,11 +493,21 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setBgType('solid');
-                        setBgColor('#f5f5f4');
-                        setBgBlur(0);
-                        setShowFrostedGlass(false);
-                        setBgImageScale?.(1);
+                        if (updatePageBackground) {
+                          updatePageBackground({
+                            bgType: 'solid',
+                            bgColor: '#f5f5f4',
+                            bgBlur: 0,
+                            showFrostedGlass: false,
+                            bgImageScale: 1,
+                          });
+                        } else {
+                          setBgType('solid');
+                          setBgColor('#f5f5f4');
+                          setBgBlur(0);
+                          setShowFrostedGlass(false);
+                          setBgImageScale?.(1);
+                        }
                         showToast?.('已恢复默认背景');
                       }}
                       style={{
@@ -500,8 +533,17 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                       type="button"
                       className={`ds-segmented-item ${bgType === 'image' ? 'is-active' : ''}`}
                       onClick={() => {
-                        setBgType('image');
-                        if (!bgImageSrc || bgImageSrc.length < 50) setBgImageSrc(marbleBg);
+                        const needsDefaultBg = !bgImageSrc || bgImageSrc.length < 50;
+                        if (updatePageBackground) {
+                          updatePageBackground(
+                            needsDefaultBg
+                              ? { bgType: 'image', bgImageSrc: marbleBg }
+                              : { bgType: 'image' }
+                          );
+                        } else {
+                          setBgType('image');
+                          if (needsDefaultBg) setBgImageSrc(marbleBg);
+                        }
                       }}
                     >
                       纹理
@@ -565,8 +607,12 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         key={grad.name}
                         type="button"
                         onClick={() => {
-                          setBgGradient(grad.colors);
-                          setBgColor(grad.colors[0]);
+                          if (updatePageBackground) {
+                            updatePageBackground({ bgGradient: grad.colors, bgColor: grad.colors[0] });
+                          } else {
+                            setBgGradient(grad.colors);
+                            setBgColor(grad.colors[0]);
+                          }
                         }}
                         style={{
                           height: '44px',
@@ -792,7 +838,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                       displayValue={`${Math.round((activeDevice.scale || 1) * 100)}%`}
                       min={40}
                       max={150}
-                      onChange={(v) => updateActiveDevice({ scale: v / 100 })}
+                      onChange={(v) => updateActiveDevice({ scale: v / 100 }, { coalesceKey: `device:${activeDevice.id}:scale` })}
                       onReset={() => updateActiveDevice({ scale: 1 })}
                     />
 
@@ -803,7 +849,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                       displayValue={`${activeDevice.angle || 0}°`}
                       min={-45}
                       max={45}
-                      onChange={(v) => updateActiveDevice({ angle: v })}
+                      onChange={(v) => updateActiveDevice({ angle: v }, { coalesceKey: `device:${activeDevice.id}:angle` })}
                       onReset={() => updateActiveDevice({ angle: 0 })}
                     />
 
@@ -815,7 +861,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         displayValue={`${activeDevice.skewX || 0}°`}
                         min={-20}
                         max={20}
-                        onChange={(v) => updateActiveDevice({ skewX: v })}
+                        onChange={(v) => updateActiveDevice({ skewX: v }, { coalesceKey: `device:${activeDevice.id}:skewX` })}
                         onReset={() => updateActiveDevice({ skewX: 0 })}
                       />
                       <SliderField
@@ -825,7 +871,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         displayValue={`${activeDevice.offsetX || 0}px`}
                         min={-500}
                         max={500}
-                        onChange={(v) => updateActiveDevice({ offsetX: v })}
+                        onChange={(v) => updateActiveDevice({ offsetX: v }, { coalesceKey: `device:${activeDevice.id}:offsetX` })}
                         onReset={() => updateActiveDevice({ offsetX: 0 })}
                       />
                       <SliderField
@@ -835,7 +881,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         displayValue={`${activeDevice.offsetY || 0}px`}
                         min={-200}
                         max={600}
-                        onChange={(v) => updateActiveDevice({ offsetY: v })}
+                        onChange={(v) => updateActiveDevice({ offsetY: v }, { coalesceKey: `device:${activeDevice.id}:offsetY` })}
                         onReset={() => updateActiveDevice({ offsetY: 0 })}
                       />
                       <SliderField
@@ -845,7 +891,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         displayValue={`${Math.round((activeDevice.screenshotScale || 1.0) * 100)}%`}
                         min={80}
                         max={150}
-                        onChange={(v) => updateActiveDevice({ screenshotScale: v / 100 })}
+                        onChange={(v) => updateActiveDevice({ screenshotScale: v / 100 }, { coalesceKey: `device:${activeDevice.id}:screenshotScale` })}
                         onReset={() => updateActiveDevice({ screenshotScale: 1.0 })}
                       />
                       <SliderField
@@ -855,7 +901,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                         displayValue={`${activeDevice.screenshotOffsetY || 0}px`}
                         min={-100}
                         max={100}
-                        onChange={(v) => updateActiveDevice({ screenshotOffsetY: v })}
+                        onChange={(v) => updateActiveDevice({ screenshotOffsetY: v }, { coalesceKey: `device:${activeDevice.id}:screenshotOffsetY` })}
                         onReset={() => updateActiveDevice({ screenshotOffsetY: 0 })}
                       />
                     </CollapsibleSection>

@@ -483,6 +483,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
+                      e.target.value = '';
                       if (files.length === 0) return;
                       if (onFilesDrop) onFilesDrop(files);
                       else onFileDrop(files[0]);
@@ -555,6 +556,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 style={{ display: 'none' }}
                 onChange={(e) => {
                   const files = Array.from(e.target.files || []);
+                  e.target.value = '';
                   if (files.length === 0) return;
                   if (onFilesDrop) onFilesDrop(files);
                   else onFileDrop(files[0]);
@@ -705,7 +707,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                     type="file"
                     accept="image/*"
                     style={{ display: 'none' }}
-                    onChange={(e) => { if (e.target.files?.[0]) onIconFileDrop?.(e.target.files[0]); }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) onIconFileDrop?.(file);
+                    }}
                   />
                   <button
                     className="ds-btn"
@@ -828,7 +834,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                 type="file"
                 accept="image/*"
                 style={{ display: 'none' }}
-                onChange={(e) => { if (e.target.files?.[0]) onIconFileDrop?.(e.target.files[0]); }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) onIconFileDrop?.(file);
+                }}
               />
               <button
                 className="ds-btn ds-btn-primary"

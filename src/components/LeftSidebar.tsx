@@ -112,6 +112,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (files.length === 0) return;
     if (onUploadScreenshots) onUploadScreenshots(files);
     else onUploadScreenshot(files[0]);
@@ -350,7 +351,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <input
               type="file"
               ref={iconFileInputRef}
-              onChange={(e) => { if (e.target.files?.[0]) onUploadIcon?.(e.target.files[0]); }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) onUploadIcon?.(file);
+              }}
               accept="image/*"
               style={{ display: 'none' }}
             />

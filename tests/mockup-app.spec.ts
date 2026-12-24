@@ -673,4 +673,148 @@ test.describe('MockupApp E2E Tests', () => {
     await expect.poll(() => scrollContainer.evaluate((el) => el.scrollTop)).toBe(metricsBefore.scrollTop);
     expect(passiveWarnings).toEqual([]);
   });
+
+  test('guards global shortcuts when typing, holding AltGr, or while a modal is open', async ({ page }) => {
+    const cards = page.locator('.asset-card-wrapper');
+    const zoomValue = page.locator('.viewport-zoom-value:visible');
+    const undoBtn = page.locator('button[aria-label="撤销"]');
+    await expect(cards).toHaveCount(2);
+
+    await page.locator('button[role="tab"]:has-text("文字")').click();
+    const titleInput = page.locator('#title-text');
+    await titleInput.click();
+    await page.keyboard.press('Control+d');
+    await expect(cards).toHaveCount(2);
+
+    await titleInput.fill('Shortcut Guard Title');
+    await titleInput.blur();
+    await expect(undoBtn).toBeEnabled();
+
+    await page.keyboard.press('Control+Alt+d');
+    await expect(cards).toHaveCount(2);
+
+    const zoomBefore = await zoomValue.textContent();
+    await page.locator('button[aria-label="帮助与快捷键"]').click();
+    await expect(page.locator('[role="dialog"]')).toBeVisible();
+    await page.locator('[role="dialog"] button:has-text("知道了")').focus();
+    const redoBtn = page.locator('button[aria-label="重做"]');
+    await page.keyboard.press('Control+d');
+    await page.keyboard.press('Control+=');
+    await page.keyboard.press('Control+z');
+    await expect(cards).toHaveCount(2);
+    await expect(zoomValue).toHaveText(zoomBefore!);
+    await expect(undoBtn).toBeEnabled();
+    await expect(redoBtn).toBeDisabled();
+    await expect(titleInput).toHaveValue('Shortcut Guard Title');
+
+    await page.locator('button:has-text("知道了")').click();
+    await expect(page.locator('[role="dialog"]')).not.toBeVisible();
+    await page.keyboard.press('Control+d');
+    await expect(cards).toHaveCount(3);
+    await page.keyboard.press('Control+z');
+    await expect(cards).toHaveCount(2);
+  });
+
+  test('isolates coalesceKey by pageId and batches compound background updates into one undo step', async ({ page }) => {
+    const cards = page.locator('.asset-card-wrapper');
+    await page.locator('button[role="tab"]:has-text("文字")').click();
+    const titleInput = page.locator('#title-text');
+    const page1Original = await titleInput.inputValue();
+
+    await titleInput.fill('Page 1 Edited');
+    await cards.nth(1).click();
+    const page2Original = await titleInput.inputValue();
+    await titleInput.fill('Page 2 Edited');
+
+    await page.locator('button[aria-label="撤销"]').click();
+    await expect(titleInput).toHaveValue(page2Original);
+    await cards.nth(0).click();
+    await expect(titleInput).toHaveValue('Page 1 Edited');
+
+    await page.locator('button[aria-label="撤销"]').click();
+    await expect(titleInput).toHaveValue(page1Original);
+
+    await page.locator('button[role="tab"]:has-text("画布")').click();
+    await page.locator('button.ds-segmented-item:has-text("渐变")').click();
+    await page.locator('button:has-text("石墨深灰渐变")').click();
+    await page.locator('button[aria-label="撤销"]').click();
+    const pagesAfterUndo = await page.evaluate(() => JSON.parse(localStorage.getItem('mockup_app_pages') || '[]'));
+    expect(pagesAfterUndo[0].bgColor).toBe('#f5f5f4');
+
+    await page.locator('button[role="tab"]:has-text("素材")').click();
+    const assetInput = page.locator('aside.sidebar').first().locator('input[type="file"]');
+    await assetInput.setInputFiles('example/01_dashboard_.png');
+    await expect(assetInput).toHaveValue('');
+
+    await page.locator('button[role="tab"]:has-text("画布")').click();
+    await page.locator('button.ds-segmented-item:has-text("连图")').click();
+    await page.locator('button:has-text("智能提取截图配色")').click();
+    await expect.poll(async () => {
+      return await page.evaluate(() => {
+        const ps = JSON.parse(localStorage.getItem('mockup_app_pages') || '[]');
+        return ps.length === 2 && ps[0].bgType === 'gradient' && ps[1].bgType === 'gradient' &&
+          JSON.stringify(ps[0].bgGradient) === JSON.stringify(ps[1].bgGradient);
+      });
+    }).toBe(true);
+  });
+
+  test('invalidates delete-page undo toast after a subsequent edit', async ({ page }) => {
+    const cards = page.locator('.asset-card-wrapper');
+    await page.locator('button.asset-item-add').click();
+    await expect(cards).toHaveCount(3);
+
+    await cards.nth(2).hover();
+    await cards.nth(2).locator('button[title="删除此页"]').click();
+    await expect(cards).toHaveCount(2);
+
+    const undoToastBtn = page.locator('[role="alert"] button:has-text("撤销")');
+    await expect(undoToastBtn).toBeVisible();
+
+    await page.locator('button[role="tab"]:has-text("文字")').click();
+    await page.locator('#title-text').fill('New Edit After Delete');
+    await expect(undoToastBtn).not.toBeVisible();
+    await expect(cards).toHaveCount(2);
+  });
+
+  test('uses unique default device IDs and ignores stale canvas events during page switch debounce', async ({ page }) => {
+    const defaultDeviceIds = await page.evaluate(() => {
+      const ps = JSON.parse(localStorage.getItem('mockup_app_pages') || '[]');
+      return ps.map((p: { devices: Array<{ id: string }> }) => p.devices[0]?.id);
+    });
+    expect(defaultDeviceIds).toHaveLength(2);
+    expect(defaultDeviceIds[0]).not.toBe(defaultDeviceIds[1]);
+
+    await page.waitForFunction(() => {
+      const c = (window as unknown as { __canvas?: { _renderedPageId?: string; _renderedSpecId?: string } }).__canvas;
+      return c?._renderedPageId === 'page-1' && c?._renderedSpecId === 'standard';
+    });
+
+    await page.locator('.asset-card-wrapper').nth(1).click();
+    const staleBlocked = await page.evaluate(() => {
+      const c = (window as unknown as {
+        __canvas: {
+          _renderedPageId?: string;
+          fire: (name: string, payload: unknown) => void;
+        };
+      }).__canvas;
+      const before = c._renderedPageId;
+      c.fire('text:editing:exited', { target: { text: 'STALE OVERWRITE', data: { role: 'title' } } });
+      return before;
+    });
+    expect(staleBlocked).toBe('page-1');
+
+    await page.waitForFunction(() => {
+      const c = (window as unknown as { __canvas?: { _renderedPageId?: string } }).__canvas;
+      return c?._renderedPageId === 'page-2';
+    });
+    await page.locator('button[role="tab"]:has-text("文字")').click();
+    await expect(page.locator('#title-text')).not.toHaveValue('STALE OVERWRITE');
+  });
+
+  test('resets icon file input value after selection', async ({ page }) => {
+    await page.locator('button:has-text("图标生成")').click();
+    const fileInput = page.locator('aside.sidebar input[type="file"]').first();
+    await fileInput.setInputFiles('example/09_multi_languages.png');
+    await expect(fileInput).toHaveValue('');
+  });
 });

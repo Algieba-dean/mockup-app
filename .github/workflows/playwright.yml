@@ -24,6 +24,9 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Run invariant checks
+      run: npm run check:invariants
+
     - name: Install Playwright Browsers
       run: npx playwright install --with-deps chromium
 

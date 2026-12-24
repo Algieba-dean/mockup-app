@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Canvas } from 'fabric';
+import { Canvas, StaticCanvas } from 'fabric';
 import JSZip from 'jszip';
 import { Info, Search } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
@@ -8,9 +8,9 @@ import type { CustomPreset } from './components/LeftSidebar';
 import { RightPropertiesPanel } from './components/RightPropertiesPanel';
 import { CanvasViewport } from './components/CanvasViewport';
 import { FocusTrap } from './components/FocusTrap';
-import { updateCanvas, computeDeviceTransformUpdate, computeTextTransformUpdate, computeDeviceRect, CANVAS_PREVIEW_SPECS } from './utils/canvasManager';
+import { updateCanvas, cancelPendingCanvasRender, computeDeviceTransformUpdate, computeTextTransformUpdate, computeDeviceRect, CANVAS_PREVIEW_SPECS } from './utils/canvasManager';
 import type { DeviceInstance, ObjectTransformSnapshot, CanvasPreviewSpecId } from './utils/canvasManager';
-import { useHistory } from './utils/useHistory';
+import { useHistory, shouldIgnoreGlobalShortcut } from './utils/useHistory';
 import { cropImageToSquare, detectAlphaChannel, detectEdgeColor, renderIconFrame, buildIconZip, ICON_MASTER_SIZE, ICON_SIZE_PREVIEW_SPECS } from './utils/iconManager';
 import type { IconBgMode } from './utils/iconManager';
 import { IconHistoryDrawer } from './components/IconHistoryDrawer';
@@ -72,7 +72,7 @@ const DEFAULT_PAGES: MockupPage[] = [
     bgBlur: 0,
     showFrostedGlass: false,
     devices: [
-      { id: 'dev-1', deviceModel: 'iphone_16_pro_light', screenshotSrc: undefined, angle: 0, skewX: 0, scale: 1.28, offsetX: 0, offsetY: 0, screenshotScale: 1.05, screenshotOffsetY: 25 }
+      { id: 'dev-page-1-1', deviceModel: 'iphone_16_pro_light', screenshotSrc: undefined, angle: 0, skewX: 0, scale: 1.28, offsetX: 0, offsetY: 0, screenshotScale: 1.05, screenshotOffsetY: 25 }
     ],
     titleFontFamily: 'Playfair Display',
     subtitleFontFamily: 'Geist',
@@ -95,7 +95,7 @@ const DEFAULT_PAGES: MockupPage[] = [
     bgBlur: 0,
     showFrostedGlass: false,
     devices: [
-      { id: 'dev-1', deviceModel: 'iphone_16_pro_light', screenshotSrc: undefined, angle: 0, skewX: 0, scale: 1.28, offsetX: 0, offsetY: 0, screenshotScale: 1.05, screenshotOffsetY: 25 }
+      { id: 'dev-page-2-1', deviceModel: 'iphone_16_pro_light', screenshotSrc: undefined, angle: 0, skewX: 0, scale: 1.28, offsetX: 0, offsetY: 0, screenshotScale: 1.05, screenshotOffsetY: 25 }
     ],
     titleFontFamily: 'Playfair Display',
     subtitleFontFamily: 'Geist',
@@ -121,10 +121,220 @@ function describeExportError(error: unknown): string {
   return appMsg.toasts.exportFailedFallback;
 }
 
-function loadSavedState<T>(key: string, fallback: T): T {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+const VALID_BG_TYPES = new Set(['solid', 'gradient', 'image', 'panoramic']);
+const VALID_LAYOUTS = new Set(['text-top', 'text-bottom', 'full-device']);
+const VALID_TEXT_ALIGNS = new Set(['left', 'center', 'right']);
+const VALID_SHADOW_PRESETS = new Set(['none', 'soft', 'premium']);
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isValidGradientTuple(value: unknown): value is [string, string] {
+  return Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string';
+}
+
+function isOptionalFiniteNumber(value: unknown): boolean {
+  return value === undefined || isFiniteNumber(value);
+}
+
+function isNullableOptionalFiniteNumber(value: unknown): boolean {
+  return value === null || value === undefined || isFiniteNumber(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
+function isValidGradientList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length >= 2 && value.every((c) => typeof c === 'string');
+}
+
+function isValidDevice(dev: unknown): boolean {
+  return (
+    isPlainObject(dev) &&
+    typeof dev.id === 'string' &&
+    typeof dev.deviceModel === 'string' &&
+    isFiniteNumber(dev.angle) &&
+    isFiniteNumber(dev.skewX) &&
+    isFiniteNumber(dev.scale) &&
+    isFiniteNumber(dev.offsetX) &&
+    isFiniteNumber(dev.offsetY) &&
+    isOptionalFiniteNumber(dev.screenshotScale) &&
+    isOptionalFiniteNumber(dev.screenshotOffsetY) &&
+    (dev.screenshotSrc === undefined || typeof dev.screenshotSrc === 'string')
+  );
+}
+
+function isValidPages(value: unknown): value is MockupPage[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const seenIds = new Set<string>();
+  return value.every((page) => {
+    if (
+      !isPlainObject(page) ||
+      typeof page.id !== 'string' ||
+      seenIds.has(page.id) ||
+      typeof page.title !== 'string' ||
+      typeof page.subtitle !== 'string' ||
+      typeof page.bgType !== 'string' ||
+      !VALID_BG_TYPES.has(page.bgType) ||
+      typeof page.bgColor !== 'string' ||
+      (page.bgType === 'gradient' ? !isValidGradientList(page.bgGradient) : page.bgGradient !== undefined && !isValidGradientList(page.bgGradient)) ||
+      !isOptionalString(page.bgImageSrc) ||
+      !isOptionalFiniteNumber(page.bgImageScale) ||
+      !isFiniteNumber(page.bgBlur) ||
+      !isOptionalBoolean(page.showFrostedGlass) ||
+      typeof page.titleFontFamily !== 'string' ||
+      typeof page.subtitleFontFamily !== 'string' ||
+      !isFiniteNumber(page.titleFontSize) ||
+      !isFiniteNumber(page.subtitleFontSize) ||
+      (page.textAlign !== undefined && (typeof page.textAlign !== 'string' || !VALID_TEXT_ALIGNS.has(page.textAlign))) ||
+      !isOptionalString(page.customTextColor) ||
+      !isOptionalBoolean(page.textOnTop) ||
+      (page.layout !== undefined && (typeof page.layout !== 'string' || !VALID_LAYOUTS.has(page.layout))) ||
+      !isOptionalBoolean(page.showGlassReflection) ||
+      !isOptionalBoolean(page.showStatusBar) ||
+      (page.shadowPreset !== undefined && (typeof page.shadowPreset !== 'string' || !VALID_SHADOW_PRESETS.has(page.shadowPreset))) ||
+      !isOptionalFiniteNumber(page.titleOffsetX) ||
+      !isOptionalFiniteNumber(page.titleOffsetY) ||
+      !isOptionalFiniteNumber(page.titleAngle) ||
+      !isOptionalFiniteNumber(page.subtitleOffsetX) ||
+      !isOptionalFiniteNumber(page.subtitleOffsetY) ||
+      !isOptionalFiniteNumber(page.subtitleAngle) ||
+      !Array.isArray(page.devices) ||
+      !page.devices.every(isValidDevice)
+    ) {
+      return false;
+    }
+    seenIds.add(page.id);
+    return true;
+  });
+}
+
+function isValidIconHistory(value: unknown): value is IconHistoryEntry[] {
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => {
+      if (
+        !isPlainObject(entry) ||
+        typeof entry.id !== 'string' ||
+        typeof entry.name !== 'string' ||
+        typeof entry.createdAt !== 'string' ||
+        typeof entry.thumbnail !== 'string' ||
+        !isPlainObject(entry.snapshot)
+      ) {
+        return false;
+      }
+      const s = entry.snapshot;
+      return (
+        (s.sourceDataUrl === null || typeof s.sourceDataUrl === 'string') &&
+        isNullableOptionalFiniteNumber(s.originalWidth) &&
+        isNullableOptionalFiniteNumber(s.originalHeight) &&
+        typeof s.bgColor === 'string' &&
+        (s.bgMode === 'solid' || s.bgMode === 'gradient') &&
+        isValidGradientTuple(s.bgGradient) &&
+        isFiniteNumber(s.padding) &&
+        isOptionalFiniteNumber(s.paddingY) &&
+        isFiniteNumber(s.offsetX) &&
+        isFiniteNumber(s.offsetY) &&
+        isFiniteNumber(s.contentScale) &&
+        isFiniteNumber(s.foregroundScale) &&
+        typeof s.hasAlpha === 'boolean' &&
+        isOptionalFiniteNumber(s.paddingIos) &&
+        isOptionalFiniteNumber(s.paddingYIos) &&
+        isOptionalFiniteNumber(s.offsetXIos) &&
+        isOptionalFiniteNumber(s.offsetYIos) &&
+        isOptionalFiniteNumber(s.contentScaleIos) &&
+        isOptionalFiniteNumber(s.paddingAndroid) &&
+        isOptionalFiniteNumber(s.paddingYAndroid) &&
+        isOptionalFiniteNumber(s.offsetXAndroid) &&
+        isOptionalFiniteNumber(s.offsetYAndroid) &&
+        isOptionalFiniteNumber(s.contentScaleAndroid)
+      );
+    })
+  );
+}
+
+const DEFAULT_ICON_STATE = {
+  sourceDataUrl: null as string | null,
+  originalWidth: null as number | null,
+  originalHeight: null as number | null,
+  padding: 0.12,
+  paddingY: 0.12,
+  bgColor: '#f5f5f4',
+  hasAlpha: false,
+  foregroundScale: 0.8,
+  offsetX: 0,
+  offsetY: 0,
+  contentScale: 1,
+  bgMode: 'solid' as IconBgMode,
+  bgGradient: ['#f5f5f4', '#e5e5e4'] as [string, string],
+  paddingIos: null as number | null,
+  paddingYIos: null as number | null,
+  offsetXIos: null as number | null,
+  offsetYIos: null as number | null,
+  contentScaleIos: null as number | null,
+  paddingAndroid: null as number | null,
+  paddingYAndroid: null as number | null,
+  offsetXAndroid: null as number | null,
+  offsetYAndroid: null as number | null,
+  contentScaleAndroid: null as number | null,
+};
+
+function sanitizeIconState(raw: unknown): typeof DEFAULT_ICON_STATE {
+  if (!isPlainObject(raw)) return DEFAULT_ICON_STATE;
+  const optNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const reqNum = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const bgGradient: [string, string] = isValidGradientTuple(raw.bgGradient)
+    ? [raw.bgGradient[0], raw.bgGradient[1]]
+    : DEFAULT_ICON_STATE.bgGradient;
+  return {
+    sourceDataUrl: typeof raw.sourceDataUrl === 'string' ? raw.sourceDataUrl : null,
+    originalWidth: optNum(raw.originalWidth),
+    originalHeight: optNum(raw.originalHeight),
+    padding: reqNum(raw.padding, DEFAULT_ICON_STATE.padding),
+    paddingY: reqNum(raw.paddingY, DEFAULT_ICON_STATE.paddingY),
+    bgColor: typeof raw.bgColor === 'string' ? raw.bgColor : DEFAULT_ICON_STATE.bgColor,
+    hasAlpha: typeof raw.hasAlpha === 'boolean' ? raw.hasAlpha : DEFAULT_ICON_STATE.hasAlpha,
+    foregroundScale: reqNum(raw.foregroundScale, DEFAULT_ICON_STATE.foregroundScale),
+    offsetX: reqNum(raw.offsetX, DEFAULT_ICON_STATE.offsetX),
+    offsetY: reqNum(raw.offsetY, DEFAULT_ICON_STATE.offsetY),
+    contentScale: reqNum(raw.contentScale, DEFAULT_ICON_STATE.contentScale),
+    bgMode: raw.bgMode === 'solid' || raw.bgMode === 'gradient' ? raw.bgMode : DEFAULT_ICON_STATE.bgMode,
+    bgGradient,
+    paddingIos: optNum(raw.paddingIos),
+    paddingYIos: optNum(raw.paddingYIos),
+    offsetXIos: optNum(raw.offsetXIos),
+    offsetYIos: optNum(raw.offsetYIos),
+    contentScaleIos: optNum(raw.contentScaleIos),
+    paddingAndroid: optNum(raw.paddingAndroid),
+    paddingYAndroid: optNum(raw.paddingYAndroid),
+    offsetXAndroid: optNum(raw.offsetXAndroid),
+    offsetYAndroid: optNum(raw.offsetYAndroid),
+    contentScaleAndroid: optNum(raw.contentScaleAndroid),
+  };
+}
+
+function loadSavedState<T>(key: string, fallback: T, validate?: (value: unknown) => value is T): T {
   try {
     const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : fallback;
+    if (!saved) return fallback;
+    const parsed: unknown = JSON.parse(saved);
+    if (parsed === null || parsed === undefined) return fallback;
+    if (validate && !validate(parsed)) return fallback;
+    return parsed as T;
   } catch {
     return fallback;
   }
@@ -183,12 +393,39 @@ function hydratePagesFromStorage(pages: MockupPage[], screenshots: string[]): Mo
   }));
 }
 
+const PANORAMIC_BG_FIELDS = new Set<keyof MockupPage>([
+  'bgType',
+  'bgColor',
+  'bgGradient',
+  'bgImageSrc',
+  'bgImageScale',
+  'bgBlur',
+]);
+
+type AnnotatedCanvas = Canvas & {
+  _lastTitleHeight?: number;
+  _lastSubtitleHeight?: number;
+  _renderedPageId?: string;
+  _renderedSpecId?: CanvasPreviewSpecId;
+  _renderPending?: boolean;
+};
+
+let idSeq = 0;
+function createUniqueId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${++idSeq}`;
+}
+
 const DEFAULT_BG_GRADIENT = ['#f5f5f4', '#e5e5e4'];
 
 function App() {
   // App Routing & Theme State
   const [activeTool, setActiveTool] = useState<string>('screenshots');
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => loadSavedState<'dark' | 'light'>('mockup_app_theme', 'dark'));
+  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
+    loadSavedState<'dark' | 'light'>('mockup_app_theme', 'dark', (v): v is 'dark' | 'light' => v === 'dark' || v === 'light')
+  );
 
   // Sidebar Toggles
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState<boolean>(false);
@@ -210,26 +447,49 @@ function App() {
 
   // Asset Library
   const [screenshots, setScreenshots] = useState<string[]>(
-    () => loadSavedState<string[]>('mockup_app_screenshots', [])
+    () => loadSavedState<string[]>('mockup_app_screenshots', [], isStringArray)
   );
   const [selectedScreenshotIndex, setSelectedScreenshotIndex] = useState<number>(-1);
 
   // Multi-page slides list (with undo/redo)
+  const [initialPages] = useState<MockupPage[]>(() =>
+    hydratePagesFromStorage(loadSavedState('mockup_app_pages', DEFAULT_PAGES, isValidPages), screenshots)
+  );
   const { state: pages, set: setPages, undo, redo, canUndo, canRedo } = useHistory<MockupPage[]>(
-    hydratePagesFromStorage(loadSavedState('mockup_app_pages', DEFAULT_PAGES), screenshots),
-    activeTool === 'screenshots'
+    initialPages,
+    activeTool === 'screenshots' && !isExporting
   );
   const [activePageIndex, setActivePageIndex] = useState<number>(0);
+
+  const screenshotsRef = useRef<string[]>(screenshots);
+  screenshotsRef.current = screenshots;
 
   // Toast notification (replaces alert())。可选携带一个操作按钮 (如"撤销")，
   // 用于把原本需要二次确认弹窗拦截的可逆操作，改为"直接执行 + 事后可撤销"的轻量模式。
   const [toast, setToast] = useState<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const showToast = (msg: string, action?: { label: string; onClick: () => void }) => {
+  const toastExpectedPagesRef = useRef<MockupPage[] | null>(null);
+  const showToast = (
+    msg: string,
+    action?: { label: string; onClick: () => void },
+    options?: { expectedPages?: MockupPage[] }
+  ) => {
+    toastExpectedPagesRef.current = options?.expectedPages ?? null;
     setToast({ message: msg, actionLabel: action?.label, onAction: action?.onClick });
     clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), action ? 5000 : 3500);
+    toastTimerRef.current = setTimeout(() => {
+      toastExpectedPagesRef.current = null;
+      setToast(null);
+    }, action ? 5000 : 3500);
   };
+
+  useEffect(() => {
+    if (toastExpectedPagesRef.current && pages !== toastExpectedPagesRef.current) {
+      toastExpectedPagesRef.current = null;
+      clearTimeout(toastTimerRef.current);
+      setToast(null);
+    }
+  }, [pages]);
 
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => {
     try {
@@ -241,33 +501,9 @@ function App() {
   });
 
   // Icon Generator state
-  const iconInitialState = loadSavedState('mockup_app_icon_state', {
-    sourceDataUrl: null as string | null,
-    originalWidth: null as number | null,
-    originalHeight: null as number | null,
-    padding: 0.12,
-    paddingY: 0.12,
-    bgColor: '#f5f5f4',
-    hasAlpha: false,
-    foregroundScale: 0.8,
-    offsetX: 0,
-    offsetY: 0,
-    contentScale: 1,
-    bgMode: 'solid' as IconBgMode,
-    bgGradient: ['#f5f5f4', '#e5e5e4'] as [string, string],
-
-    // Dual-platform overrides
-    paddingIos: null as number | null,
-    paddingYIos: null as number | null,
-    offsetXIos: null as number | null,
-    offsetYIos: null as number | null,
-    contentScaleIos: null as number | null,
-    paddingAndroid: null as number | null,
-    paddingYAndroid: null as number | null,
-    offsetXAndroid: null as number | null,
-    offsetYAndroid: null as number | null,
-    contentScaleAndroid: null as number | null,
-  });
+  const [iconInitialState] = useState(() =>
+    sanitizeIconState(loadSavedState<unknown>('mockup_app_icon_state', DEFAULT_ICON_STATE))
+  );
   const [iconSourceDataUrl, setIconSourceDataUrl] = useState<string | null>(iconInitialState.sourceDataUrl);
   const [iconOriginalWidth, setIconOriginalWidth] = useState<number | null>(iconInitialState.originalWidth);
   const [iconOriginalHeight, setIconOriginalHeight] = useState<number | null>(iconInitialState.originalHeight);
@@ -318,7 +554,7 @@ function App() {
 
   // Icon history (named snapshots), independent of the current working state
   const [iconHistory, setIconHistory] = useState<IconHistoryEntry[]>(
-    () => loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history', [])
+    () => loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history', [], isValidIconHistory)
   );
   const [showIconHistoryDrawer, setShowIconHistoryDrawer] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
@@ -378,37 +614,33 @@ function App() {
   ]);
 
   const handleRestoreIconHistory = useCallback((id: string) => {
-    setIconHistory((current) => {
-      const entry = current.find((h) => h.id === id);
-      if (entry) {
-        const s = entry.snapshot;
-        setIconSourceDataUrl(s.sourceDataUrl);
-        setIconOriginalWidth(s.originalWidth);
-        setIconOriginalHeight(s.originalHeight);
+    const entry = iconHistory.find((h) => h.id === id);
+    if (entry) {
+      const s = entry.snapshot;
+      setIconSourceDataUrl(s.sourceDataUrl);
+      setIconOriginalWidth(s.originalWidth);
+      setIconOriginalHeight(s.originalHeight);
 
-        // Restore dual platform states with fallback to legacy single values
-        setIconPaddingIos(s.paddingIos ?? s.padding ?? 0.12);
-        setIconPaddingYIos(s.paddingYIos ?? s.paddingY ?? s.padding ?? 0.12);
-        setIconOffsetXIos(s.offsetXIos ?? s.offsetX ?? 0);
-        setIconOffsetYIos(s.offsetYIos ?? s.offsetY ?? 0);
-        setIconContentScaleIos(s.contentScaleIos ?? s.contentScale ?? 1);
+      setIconPaddingIos(s.paddingIos ?? s.padding ?? 0.12);
+      setIconPaddingYIos(s.paddingYIos ?? s.paddingY ?? s.padding ?? 0.12);
+      setIconOffsetXIos(s.offsetXIos ?? s.offsetX ?? 0);
+      setIconOffsetYIos(s.offsetYIos ?? s.offsetY ?? 0);
+      setIconContentScaleIos(s.contentScaleIos ?? s.contentScale ?? 1);
 
-        setIconPaddingAndroid(s.paddingAndroid ?? s.padding ?? 0.12);
-        setIconPaddingYAndroid(s.paddingYAndroid ?? s.paddingY ?? s.padding ?? 0.12);
-        setIconOffsetXAndroid(s.offsetXAndroid ?? s.offsetX ?? 0);
-        setIconOffsetYAndroid(s.offsetYAndroid ?? s.offsetY ?? 0);
-        setIconContentScaleAndroid(s.contentScaleAndroid ?? s.contentScale ?? 1);
+      setIconPaddingAndroid(s.paddingAndroid ?? s.padding ?? 0.12);
+      setIconPaddingYAndroid(s.paddingYAndroid ?? s.paddingY ?? s.padding ?? 0.12);
+      setIconOffsetXAndroid(s.offsetXAndroid ?? s.offsetX ?? 0);
+      setIconOffsetYAndroid(s.offsetYAndroid ?? s.offsetY ?? 0);
+      setIconContentScaleAndroid(s.contentScaleAndroid ?? s.contentScale ?? 1);
 
-        setIconBgColor(s.bgColor);
-        setIconHasAlpha(s.hasAlpha);
-        setIconForegroundScale(s.foregroundScale);
-        setIconBgMode(s.bgMode);
-        setIconBgGradient(s.bgGradient);
-      }
-      return current;
-    });
+      setIconBgColor(s.bgColor);
+      setIconHasAlpha(s.hasAlpha);
+      setIconForegroundScale(s.foregroundScale);
+      setIconBgMode(s.bgMode);
+      setIconBgGradient(s.bgGradient);
+    }
     setShowIconHistoryDrawer(false);
-  }, []);
+  }, [iconHistory]);
 
   const handleRenameIconHistory = useCallback((id: string, name: string) => {
     setIconHistory((prev) => prev.map((h) => (h.id === id ? { ...h, name } : h)));
@@ -484,6 +716,7 @@ function App() {
       setIconSizePreviews([]);
       return;
     }
+    if (activeTool !== 'icons') return;
     clearTimeout(iconDrawTimerRef.current);
     iconDrawTimerRef.current = setTimeout(() => {
       const canvas = iconCanvasRef.current;
@@ -537,6 +770,7 @@ function App() {
     }, 150);
     return () => clearTimeout(iconDrawTimerRef.current);
   }, [
+    activeTool,
     iconSourceDataUrl, iconPadding, iconPaddingY, iconBgColor, iconHasAlpha, iconPlatformPreview,
     iconForegroundScale, iconOffsetX, iconOffsetY, iconContentScale, iconBgMode, iconBgGradient,
     iconPaddingIos, iconPaddingYIos, iconOffsetXIos, iconOffsetYIos, iconContentScaleIos,
@@ -728,10 +962,43 @@ function App() {
 
   // Single source of truth: derive current values from the active page
   const activePage = pages[safePageIndex] || pages[0] || DEFAULT_PAGES[0];
+  const activePageId = activePage.id;
 
   const updateActivePage = useCallback((fields: Partial<MockupPage>, options?: { coalesceKey?: string }) => {
-    setPages(prev => prev.map((p, i) => i === safePageIndex ? { ...p, ...fields } : p), options);
-  }, [setPages, safePageIndex]);
+    const targetPageId = activePageId;
+    const coalescedOptions = options?.coalesceKey
+      ? { coalesceKey: `${targetPageId}:${options.coalesceKey}` }
+      : options;
+    setPages((prev) => prev.map((p) => (p.id === targetPageId ? { ...p, ...fields } : p)), coalescedOptions);
+  }, [setPages, activePageId]);
+
+  const updatePageBackground = useCallback((fields: Partial<MockupPage>, options?: { coalesceKey?: string }) => {
+    const targetPageId = activePageId;
+    const coalescedOptions = options?.coalesceKey
+      ? { coalesceKey: `${targetPageId}:${options.coalesceKey}` }
+      : options;
+    setPages((prev) => {
+      const targetPage = prev.find((p) => p.id === targetPageId);
+      if (!targetPage) return prev;
+      const shouldSyncPanoramic =
+        (targetPage.bgType === 'panoramic' || fields.bgType === 'panoramic') &&
+        Object.keys(fields).some((k) => PANORAMIC_BG_FIELDS.has(k as keyof MockupPage));
+      let panoramicFields: Partial<MockupPage> | null = null;
+      if (shouldSyncPanoramic) {
+        panoramicFields = {};
+        for (const key of Object.keys(fields) as Array<keyof MockupPage>) {
+          if (PANORAMIC_BG_FIELDS.has(key)) {
+            (panoramicFields as Record<string, unknown>)[key] = fields[key];
+          }
+        }
+      }
+      return prev.map((p) => {
+        if (p.id === targetPageId) return { ...p, ...fields };
+        if (panoramicFields) return { ...p, ...panoramicFields };
+        return p;
+      });
+    }, coalescedOptions);
+  }, [setPages, activePageId]);
 
   // Convenience aliases for the active page's fields
   const bgType = activePage.bgType;
@@ -781,26 +1048,12 @@ function App() {
     }
   }, [activeDeviceIndex, devices.length]);
 
-  // "连图" (panoramic) 模式下，一张超宽图会按页面索引横向切片铺满所有故事帧，
-  // 因此其类型/图源/模糊/缩放必须同步广播到全部页面，而不能只写入当前激活页，
-  // 否则切换页面后连图背景就会消失或与其他帧脱节。
-  const updateBgAcrossPages = (fields: Partial<MockupPage>, options?: { coalesceKey?: string }) => {
-    setPages(prev => prev.map(p => ({ ...p, ...fields })), options);
-  };
-  const isPanoramicContext = (nextType?: 'solid' | 'gradient' | 'image' | 'panoramic') =>
-    activePage.bgType === 'panoramic' || nextType === 'panoramic';
-
-  // Setter functions that update the active page directly
-  const setBgType = (v: 'solid' | 'gradient' | 'image' | 'panoramic') =>
-    isPanoramicContext(v) ? updateBgAcrossPages({ bgType: v }) : updateActivePage({ bgType: v });
-  const setBgColor = (v: string) => updateActivePage({ bgColor: v }, { coalesceKey: 'bgColor' });
-  const setBgGradient = (v: string[]) => updateActivePage({ bgGradient: v }, { coalesceKey: 'bgGradient' });
-  const setBgImageSrc = (v: string) =>
-    isPanoramicContext() ? updateBgAcrossPages({ bgImageSrc: v }) : updateActivePage({ bgImageSrc: v });
-  const setBgImageScale = (v: number) =>
-    isPanoramicContext() ? updateBgAcrossPages({ bgImageScale: v }, { coalesceKey: 'bgImageScale' }) : updateActivePage({ bgImageScale: v }, { coalesceKey: 'bgImageScale' });
-  const setBgBlur = (v: number) =>
-    isPanoramicContext() ? updateBgAcrossPages({ bgBlur: v }, { coalesceKey: 'bgBlur' }) : updateActivePage({ bgBlur: v }, { coalesceKey: 'bgBlur' });
+  const setBgType = (v: 'solid' | 'gradient' | 'image' | 'panoramic') => updatePageBackground({ bgType: v });
+  const setBgColor = (v: string) => updatePageBackground({ bgColor: v }, { coalesceKey: 'bgColor' });
+  const setBgGradient = (v: string[]) => updatePageBackground({ bgGradient: v }, { coalesceKey: 'bgGradient' });
+  const setBgImageSrc = (v: string) => updatePageBackground({ bgImageSrc: v });
+  const setBgImageScale = (v: number) => updatePageBackground({ bgImageScale: v }, { coalesceKey: 'bgImageScale' });
+  const setBgBlur = (v: number) => updatePageBackground({ bgBlur: v }, { coalesceKey: 'bgBlur' });
   const setShowFrostedGlass = (v: boolean) => updateActivePage({ showFrostedGlass: v });
   const setLayout = (v: 'text-top' | 'text-bottom' | 'full-device') => updateActivePage({ layout: v });
   const setShowGlassReflection = (v: boolean) => updateActivePage({ showGlassReflection: v });
@@ -808,13 +1061,17 @@ function App() {
   const setShadowPreset = (v: 'none' | 'soft' | 'premium') => updateActivePage({ shadowPreset: v });
   const setDevices = useCallback((v: DeviceInstance[] | ((prev: DeviceInstance[]) => DeviceInstance[]), options?: { coalesceKey?: string }) => {
     if (typeof v === 'function') {
-      setPages(prev => prev.map((p, i) => i === safePageIndex ? { ...p, devices: v(p.devices) } : p), options);
+      const targetPageId = activePageId;
+      const coalescedOptions = options?.coalesceKey
+        ? { coalesceKey: `${targetPageId}:${options.coalesceKey}` }
+        : options;
+      setPages(prev => prev.map((p) => p.id === targetPageId ? { ...p, devices: v(p.devices) } : p), coalescedOptions);
     } else {
       updateActivePage({ devices: v }, options);
     }
-  }, [setPages, safePageIndex, updateActivePage]);
-  const setTitleText = (v: string) => updateActivePage({ title: v });
-  const setSubtitleText = (v: string) => updateActivePage({ subtitle: v });
+  }, [setPages, activePageId, updateActivePage]);
+  const setTitleText = (v: string) => updateActivePage({ title: v }, { coalesceKey: 'title' });
+  const setSubtitleText = (v: string) => updateActivePage({ subtitle: v }, { coalesceKey: 'subtitle' });
   const setTitleFontSize = (v: number) => updateActivePage({ titleFontSize: v }, { coalesceKey: 'titleFontSize' });
   const setSubtitleFontSize = (v: number) => updateActivePage({ subtitleFontSize: v }, { coalesceKey: 'subtitleFontSize' });
   const setTitleFontFamily = (v: string) => updateActivePage({ titleFontFamily: v });
@@ -863,6 +1120,10 @@ function App() {
 
       return () => {
         canvas.dispose();
+        setFabricCanvas(null);
+        if ((window as any).__canvas === canvas) {
+          delete (window as any).__canvas;
+        }
       };
     }
   }, []);
@@ -879,6 +1140,8 @@ function App() {
   // "最新" 的可编辑状态与 setter，事件处理函数只在 fabricCanvas 变化时绑定一次，
   // 但读取的永远是最新数据 —— 这是 React 里处理"稳定回调 + 易变数据"的标准写法。
   const latestEditableStateRef = useRef({
+    pageId: activePageId,
+    specId: activePreviewSpec.id,
     devices,
     layout,
     titleFontSize,
@@ -887,6 +1150,8 @@ function App() {
     setDevices,
   });
   latestEditableStateRef.current = {
+    pageId: activePageId,
+    specId: activePreviewSpec.id,
     devices,
     layout,
     titleFontSize,
@@ -897,8 +1162,14 @@ function App() {
 
   useEffect(() => {
     if (!fabricCanvas) return;
+    const annotatedCanvas = fabricCanvas as AnnotatedCanvas;
+    const isCanvasInSync = () => {
+      const { pageId, specId } = latestEditableStateRef.current;
+      return !annotatedCanvas._renderPending && annotatedCanvas._renderedPageId === pageId && annotatedCanvas._renderedSpecId === specId;
+    };
 
     const handleObjectSelected = (e: { selected?: unknown[] }) => {
+      if (!isCanvasInSync()) return;
       const target = e.selected?.[0] as { data?: { role?: string; deviceId?: string } } | undefined;
       if (target?.data?.role === 'device' && target.data.deviceId) {
         const { devices: curDevices } = latestEditableStateRef.current;
@@ -917,6 +1188,7 @@ function App() {
     };
 
     const handleTextEditingExited = (e: { target?: unknown }) => {
+      if (!isCanvasInSync()) return;
       const target = e.target as { text?: string; data?: { role?: string } } | undefined;
       if (!target?.data?.role || typeof target.text !== 'string') return;
       const { updateActivePage: curUpdateActivePage } = latestEditableStateRef.current;
@@ -961,6 +1233,7 @@ function App() {
 
     const handleObjectModified = (e: { target?: unknown }) => {
       setIsCenterSnapped(false);
+      if (!isCanvasInSync()) return;
       const target = e.target as (Record<string, unknown> & {
         left: number; top: number; scaleX: number; scaleY: number; angle: number;
         data?: { role?: string; deviceId?: string };
@@ -1058,80 +1331,100 @@ function App() {
   // Draw and render the FabricJS canvas when state changes (debounced)
   const drawTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (fabricCanvas) {
-      clearTimeout(drawTimerRef.current);
-      drawTimerRef.current = setTimeout(async () => {
-        // Load fonts dynamically
-        if (document.fonts && document.fonts.load) {
-          try {
-            await Promise.all([
-              document.fonts.load(`1em "${titleFontFamily}"`),
-              document.fonts.load(`1em "${subtitleFontFamily}"`)
-            ]);
-          } catch (e) {
-            console.warn('Failed to load Google Fonts, falling back to system fonts:', e);
-          }
+    if (!fabricCanvas) return;
+    let cancelled = false;
+    const annotated = fabricCanvas as AnnotatedCanvas;
+    annotated._renderPending = true;
+    const renderPageId = activePageId;
+    const renderSpecId = activePreviewSpec.id;
+    const renderPageIndex = safePageIndex;
+    const renderDevices = devices;
+    const renderLayout = layout;
+    clearTimeout(drawTimerRef.current);
+    drawTimerRef.current = setTimeout(async () => {
+      if (cancelled) return;
+      if (document.fonts && document.fonts.load) {
+        try {
+          await Promise.all([
+            document.fonts.load(`1em "${titleFontFamily}"`),
+            document.fonts.load(`1em "${subtitleFontFamily}"`)
+          ]);
+        } catch (e) {
+          console.warn('Failed to load Google Fonts, falling back to system fonts:', e);
         }
+      }
+      if (cancelled) return;
 
-        await updateCanvas(
-          fabricCanvas,
-          {
-            bgType,
-            bgColor,
-            bgGradient,
-            bgImageSrc,
-            bgImageScale,
-            bgBlur,
-            showFrostedGlass,
-            devices,
-            titleText,
-            subtitleText,
-            titleFontSize,
-            subtitleFontSize,
-            titleFontFamily,
-            subtitleFontFamily,
-            textAlign,
-            customTextColor,
-            textOnTop,
-            layout,
-            showGlassReflection,
-            showStatusBar,
-            shadowPreset,
-            titleOffsetX,
-            titleOffsetY,
-            titleAngle,
-            subtitleOffsetX,
-            subtitleOffsetY,
-            subtitleAngle,
-          },
-          safePageIndex
+      await updateCanvas(
+        fabricCanvas,
+        {
+          bgType,
+          bgColor,
+          bgGradient,
+          bgImageSrc,
+          bgImageScale,
+          bgBlur,
+          showFrostedGlass,
+          devices: renderDevices,
+          titleText,
+          subtitleText,
+          titleFontSize,
+          subtitleFontSize,
+          titleFontFamily,
+          subtitleFontFamily,
+          textAlign,
+          customTextColor,
+          textOnTop,
+          layout: renderLayout,
+          showGlassReflection,
+          showStatusBar,
+          shadowPreset,
+          titleOffsetX,
+          titleOffsetY,
+          titleAngle,
+          subtitleOffsetX,
+          subtitleOffsetY,
+          subtitleAngle,
+        },
+        renderPageIndex
+      );
+      if (cancelled) return;
+
+      const annotatedCanvas = fabricCanvas as AnnotatedCanvas;
+      annotatedCanvas._renderedPageId = renderPageId;
+      annotatedCanvas._renderedSpecId = renderSpecId;
+      annotatedCanvas._renderPending = false;
+
+      if (renderDevices.length > 0) {
+        const lastTitleHeight = annotatedCanvas._lastTitleHeight || 0;
+        const lastSubtitleHeight = annotatedCanvas._lastSubtitleHeight || 0;
+        const rect = computeDeviceRect(
+          renderDevices[0],
+          renderLayout,
+          fabricCanvas.getWidth(),
+          fabricCanvas.getHeight(),
+          lastTitleHeight,
+          lastSubtitleHeight
         );
-
-        if (devices.length > 0) {
-          const lastTitleHeight = (fabricCanvas as unknown as { _lastTitleHeight?: number })._lastTitleHeight || 0;
-          const lastSubtitleHeight = (fabricCanvas as unknown as { _lastSubtitleHeight?: number })._lastSubtitleHeight || 0;
-          const rect = computeDeviceRect(
-            devices[0],
-            layout,
-            fabricCanvas.getWidth(),
-            fabricCanvas.getHeight(),
-            lastTitleHeight,
-            lastSubtitleHeight
-          );
-          setDeviceOverlayRect({
-            left: rect.centerX - rect.width / 2,
-            top: rect.centerY - rect.height / 2,
-            width: rect.width,
-            height: rect.height,
-          });
-        } else {
-          setDeviceOverlayRect(null);
-        }
-      }, 150);
-    }
-    return () => clearTimeout(drawTimerRef.current);
+        setDeviceOverlayRect({
+          left: rect.centerX - rect.width / 2,
+          top: rect.centerY - rect.height / 2,
+          width: rect.width,
+          height: rect.height,
+        });
+      } else {
+        setDeviceOverlayRect(null);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      annotated._renderPending = true;
+      cancelPendingCanvasRender();
+      clearTimeout(drawTimerRef.current);
+    };
   }, [
     fabricCanvas,
+    activePageId,
     activePreviewSpec,
     safePageIndex,
     bgType,
@@ -1176,8 +1469,10 @@ function App() {
 
   // Delete screenshot from LeftSidebar asset library
   const handleDeleteScreenshot = useCallback((index: number) => {
-    const removedSrc = screenshots[index];
-    setScreenshots((prev) => prev.filter((_, i) => i !== index));
+    const removedSrc = screenshotsRef.current[index];
+    const nextScreenshots = screenshotsRef.current.filter((_, i) => i !== index);
+    screenshotsRef.current = nextScreenshots;
+    setScreenshots(nextScreenshots);
     setSelectedScreenshotIndex((prevIdx) => (prevIdx === index ? -1 : prevIdx > index ? prevIdx - 1 : prevIdx));
     if (removedSrc) {
       setPages((prevPages) =>
@@ -1188,7 +1483,7 @@ function App() {
       );
     }
     showToast('已移除截图素材');
-  }, [screenshots, setPages]);
+  }, [setPages]);
 
   // Handle uploading screenshots
   const handleUploadScreenshot = useCallback((file: File) => {
@@ -1196,10 +1491,10 @@ function App() {
     reader.onload = (e) => {
       if (e.target?.result && typeof e.target.result === 'string') {
         const newSrc = e.target.result;
-        setScreenshots((prev) => {
-          setSelectedScreenshotIndex(prev.length);
-          return [...prev, newSrc];
-        });
+        const nextScreenshots = [...screenshotsRef.current, newSrc];
+        screenshotsRef.current = nextScreenshots;
+        setScreenshots(nextScreenshots);
+        setSelectedScreenshotIndex(nextScreenshots.length - 1);
         
         // Auto bind uploaded screen to the active selected device
         setDevices((prevDevs) => {
@@ -1231,10 +1526,11 @@ function App() {
     )
       .then((dataUrls) => {
         const [first, ...rest] = dataUrls;
-        setScreenshots((prev) => {
-          setSelectedScreenshotIndex(prev.length);
-          return [...prev, ...dataUrls];
-        });
+        const startIndex = screenshotsRef.current.length;
+        const nextScreenshots = [...screenshotsRef.current, ...dataUrls];
+        screenshotsRef.current = nextScreenshots;
+        setScreenshots(nextScreenshots);
+        setSelectedScreenshotIndex(startIndex);
         setDevices((prevDevs) => {
           const targetIdx = prevDevs[activeDeviceIndex] ? activeDeviceIndex : 0;
           return prevDevs.map((d, i) => (i === targetIdx ? { ...d, screenshotSrc: first } : d));
@@ -1243,13 +1539,13 @@ function App() {
         if (rest.length > 0) {
           setPages((prevPages) => {
             const basePage = prevPages[safePageIndex] ?? prevPages[0];
-            const newPages: MockupPage[] = rest.map((src, idx) => ({
+            const newPages: MockupPage[] = rest.map((src) => ({
               ...basePage,
-              id: `page-${Date.now()}-${idx}`,
+              id: createUniqueId('page'),
               devices: basePage.devices.map((d, di) =>
                 di === 0
-                  ? { ...d, id: `dev-${d.id}-${Date.now()}-${idx}`, screenshotSrc: src }
-                  : { ...d, id: `dev-${d.id}-${Date.now()}-${idx}` }
+                  ? { ...d, id: createUniqueId('dev'), screenshotSrc: src }
+                  : { ...d, id: createUniqueId('dev') }
               ),
             }));
             return [...prevPages, ...newPages];
@@ -1265,11 +1561,10 @@ function App() {
 
   useEffect(() => {
     (window as any).__uploadScreenshot = (dataUrl: string) => {
-      setScreenshots((prev) => {
-        const updated = [...prev, dataUrl];
-        setSelectedScreenshotIndex(updated.length - 1);
-        return updated;
-      });
+      const nextScreenshots = [...screenshotsRef.current, dataUrl];
+      screenshotsRef.current = nextScreenshots;
+      setScreenshots(nextScreenshots);
+      setSelectedScreenshotIndex(nextScreenshots.length - 1);
       setDevices((prevDevs) =>
         prevDevs.map((d, i) => i === 0 ? { ...d, screenshotSrc: dataUrl } : d)
       );
@@ -1278,7 +1573,7 @@ function App() {
 
   // Manage slides
   const handleAddPage = () => {
-    const newId = `page-${Date.now()}`;
+    const newId = createUniqueId('page');
     const newPage: MockupPage = {
       id: newId,
       title: appMsg.defaults.newPageTitle,
@@ -1290,7 +1585,7 @@ function App() {
       bgImageScale: bgImageScale,
       bgBlur: bgBlur,
       showFrostedGlass: showFrostedGlass,
-      devices: devices.map(d => ({ ...d, id: `dev-${d.id}-${Date.now()}` })),
+      devices: devices.map(d => ({ ...d, id: createUniqueId('dev') })),
       titleFontFamily: titleFontFamily,
       subtitleFontFamily: subtitleFontFamily,
       titleFontSize: titleFontSize,
@@ -1310,11 +1605,24 @@ function App() {
   // 删除画幅是可逆操作 (全局 undo/redo 已覆盖)，因此不再用阻塞式确认弹窗拦截，
   // 而是直接执行 + 附带"撤销"操作的 toast，减少一次多余的点击确认。
   const handleDeletePage = useCallback((index: number) => {
-    if (pages.length <= 1) {
+    let deleted = false;
+    let blocked = false;
+    let nextSnapshot: MockupPage[] | null = null;
+    setPages((prev) => {
+      if (prev.length <= 1) {
+        blocked = true;
+        return prev;
+      }
+      if (index < 0 || index >= prev.length) return prev;
+      deleted = true;
+      nextSnapshot = prev.filter((_, i) => i !== index);
+      return nextSnapshot;
+    });
+    if (blocked) {
       showToast(appMsg.toasts.keepAtLeastOnePage);
       return;
     }
-    setPages((prev) => prev.filter((_, i) => i !== index));
+    if (!deleted || !nextSnapshot) return;
     const previousActiveIndex = safePageIndex;
     setActivePageIndex((prevIdx) => {
       if (prevIdx > index) return prevIdx - 1;
@@ -1327,8 +1635,8 @@ function App() {
         undo();
         setActivePageIndex(previousActiveIndex);
       },
-    });
-  }, [pages.length, setPages, safePageIndex, undo]);
+    }, { expectedPages: nextSnapshot });
+  }, [setPages, safePageIndex, undo]);
 
   // 复制当前画幅：克隆完整状态 (背景/设备/文案) 插入到紧随其后的位置并激活，
   // 支持点击 AssetDock 上的复制按钮，也支持 Ctrl/Cmd+D 快捷键。
@@ -1339,8 +1647,8 @@ function App() {
       if (!source) return prev;
       const clone: MockupPage = {
         ...source,
-        id: `page-${Date.now()}`,
-        devices: source.devices.map((d) => ({ ...d, id: `dev-${d.id}-${Date.now()}` })),
+        id: createUniqueId('page'),
+        devices: source.devices.map((d) => ({ ...d, id: createUniqueId('dev') })),
       };
       const next = [...prev];
       next.splice(sourceIndex + 1, 0, clone);
@@ -1355,26 +1663,15 @@ function App() {
   // 输入框内输入 +/- 字符时跳过，避免打断正常打字。
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (activeTool !== 'screenshots') return;
+      if (activeTool !== 'screenshots' || isExporting) return;
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       if (!isCtrlOrCmd) return;
+      if (shouldIgnoreGlobalShortcut(e)) return;
 
       if (e.key.toLowerCase() === 'd') {
         e.preventDefault();
         handleDuplicatePage();
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const isTyping = !!target && (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable
-      );
-      if (isTyping) return;
-
-      if (e.key === '=' || e.key === '+') {
+      } else if (e.key === '=' || e.key === '+') {
         e.preventDefault();
         setZoom((z) => Math.min(200, z + 10));
       } else if (e.key === '-') {
@@ -1384,7 +1681,7 @@ function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [activeTool, handleDuplicatePage]);
+  }, [activeTool, isExporting, handleDuplicatePage]);
 
   // 拖拽调整画幅顺序：把 fromIndex 处的画幅移动到 toIndex，并让当前激活页跟随同一张画幅
   // 一起移动 (而不是跟随原来的下标)，避免拖拽后用户正在编辑的画幅意外切换成别的内容。
@@ -1430,12 +1727,13 @@ function App() {
     setIsExporting(true);
     setExportProgress('准备画布环境...');
 
+    let exportCanvas: StaticCanvas | null = null;
     try {
       const zip = new JSZip();
 
       // 创建离线静态 canvas 元素 (StaticCanvas 无需绑定 mouse/touch 交互层，导出重采样更快)
       const exportEl = document.createElement('canvas');
-      const exportCanvas = new Canvas(exportEl, { renderOnAddRemove: false, skipTargetFind: true });
+      exportCanvas = new StaticCanvas(exportEl, { renderOnAddRemove: false });
 
       for (const preset of selectedPresets) {
         // 重置物理像素大小以重采样
@@ -1479,7 +1777,6 @@ function App() {
             i,
             true
           );
-          exportCanvas.renderAll();
 
           // 导出 PNG：直接写入 base64 到 JSZip，省去 6 次大尺寸 PNG 重复编码/解码与 Blob 分配
           const dataUrl = exportCanvas.getElement().toDataURL('image/png');
@@ -1499,12 +1796,11 @@ function App() {
       downloadLink.click();
       document.body.removeChild(downloadLink);
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
-
-      exportCanvas.dispose();
     } catch (error) {
       console.error('Error generating mockup ZIP export:', error);
       showToast(describeExportError(error));
     } finally {
+      exportCanvas?.dispose();
       setIsExporting(false);
       setExportProgress('');
     }
@@ -1534,13 +1830,12 @@ function App() {
 
       {/* 主工作区 */}
       <div className={`app-main ${activeTool === 'privacy' ? 'full-bleed' : leftSidebarCollapsed && rightSidebarCollapsed ? 'both-collapsed' : leftSidebarCollapsed ? 'left-collapsed' : rightSidebarCollapsed ? 'right-collapsed' : ''}`}>
-        {activeTool === 'privacy' ? (
+        {activeTool === 'privacy' && (
           <main className="privacy-tool-container">
             <PrivacyToolWorkspace onToast={showToast} />
           </main>
-        ) : (
-        <>
-        {/* 左侧栏 */}
+        )}
+        {activeTool !== 'privacy' && (
         <LeftSidebar
           activeTool={activeTool}
           screenshots={screenshots}
@@ -1565,56 +1860,53 @@ function App() {
           onDuplicatePage={handleDuplicatePage}
           onReorderPages={handleReorderPages}
         />
+        )}
 
-        {/* 画布视口 */}
-        <main className="viewport-container">
-          {activeTool === 'screenshots' ? (
-            <CanvasViewport
-              zoom={zoom}
-              setZoom={setZoom}
-              canvasRef={canvasRef}
-              canvasWidth={activePreviewSpec.width}
-              canvasHeight={activePreviewSpec.height}
-              previewSpecId={previewSpecId}
-              onChangePreviewSpec={setPreviewSpecId}
-              isCenterSnapped={isCenterSnapped}
-              onFileDrop={handleUploadScreenshot}
-              onFilesDrop={handleUploadScreenshots}
-              hasScreenshots={devices.some(d => d.screenshotSrc)}
-              deviceOverlayRect={deviceOverlayRect}
-            />
-          ) : (
-            <CanvasViewport
-              activeTool="icons"
-              zoom={zoom}
-              setZoom={setZoom}
-              canvasRef={canvasRef}
-              onFileDrop={handleUploadScreenshot}
-              iconCanvasRef={iconCanvasRef}
-              hasIconImage={!!iconSourceDataUrl}
-              onIconFileDrop={handleUploadIcon}
-              iconPlatformPreview={iconPlatformPreview}
-              setIconPlatformPreview={setIconPlatformPreview}
-              iconWarning={iconWarning}
-              iconPadding={iconPadding}
-              setIconPadding={setIconPadding}
-              iconPaddingY={iconPaddingY}
-              setIconPaddingY={setIconPaddingY}
-              iconOffsetX={iconOffsetX}
-              setIconOffsetX={setIconOffsetX}
-              iconOffsetY={iconOffsetY}
-              setIconOffsetY={setIconOffsetY}
-              iconContentScale={iconContentScale}
-              setIconContentScale={setIconContentScale}
-            />
-          )}
+        <main
+          className="viewport-container"
+          style={{ display: activeTool === 'privacy' ? 'none' : undefined }}
+          aria-hidden={activeTool === 'privacy' || undefined}
+        >
+          <CanvasViewport
+            activeTool={activeTool === 'icons' ? 'icons' : 'screenshots'}
+            zoom={zoom}
+            setZoom={setZoom}
+            canvasRef={canvasRef}
+            canvasWidth={activePreviewSpec.width}
+            canvasHeight={activePreviewSpec.height}
+            previewSpecId={previewSpecId}
+            onChangePreviewSpec={setPreviewSpecId}
+            isCenterSnapped={isCenterSnapped}
+            onFileDrop={handleUploadScreenshot}
+            onFilesDrop={handleUploadScreenshots}
+            hasScreenshots={devices.some(d => d.screenshotSrc)}
+            deviceOverlayRect={deviceOverlayRect}
+            iconCanvasRef={iconCanvasRef}
+            hasIconImage={!!iconSourceDataUrl}
+            onIconFileDrop={handleUploadIcon}
+            iconPlatformPreview={iconPlatformPreview}
+            setIconPlatformPreview={setIconPlatformPreview}
+            iconWarning={iconWarning}
+            iconPadding={iconPadding}
+            setIconPadding={setIconPadding}
+            iconPaddingY={iconPaddingY}
+            setIconPaddingY={setIconPaddingY}
+            iconOffsetX={iconOffsetX}
+            setIconOffsetX={setIconOffsetX}
+            iconOffsetY={iconOffsetY}
+            setIconOffsetY={setIconOffsetY}
+            iconContentScale={iconContentScale}
+            setIconContentScale={setIconContentScale}
+          />
         </main>
 
         {/* 右侧属性控制面板 */}
+        {activeTool !== 'privacy' && (
         <RightPropertiesPanel
           activeTool={activeTool}
           inspectorTab={inspectorTab}
           setInspectorTab={setInspectorTab}
+          updatePageBackground={updatePageBackground}
           bgType={bgType}
           setBgType={setBgType}
           bgColor={bgColor}
@@ -1686,7 +1978,6 @@ function App() {
             setShowIconHistoryNameInput(true);
           }}
         />
-        </>
         )}
       </div>
 
@@ -2160,6 +2451,7 @@ function App() {
               style={{ padding: '4px 10px', fontSize: '12px', borderRadius: 'var(--radius-full)', flexShrink: 0 }}
               onClick={() => {
                 toast.onAction?.();
+                toastExpectedPagesRef.current = null;
                 setToast(null);
                 clearTimeout(toastTimerRef.current);
               }}

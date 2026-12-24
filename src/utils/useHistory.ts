@@ -3,6 +3,20 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 const MAX_HISTORY = 30;
 const COALESCE_WINDOW_MS = 600;
 
+export function shouldIgnoreGlobalShortcut(e: KeyboardEvent): boolean {
+  const target = e.target as HTMLElement | null;
+  const isTyping = !!target && (
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT' ||
+    target.isContentEditable
+  );
+  const hasOpenDialog =
+    typeof document !== 'undefined' &&
+    !!document.querySelector('[role="dialog"], [aria-modal="true"]');
+  return isTyping || e.altKey || hasOpenDialog;
+}
+
 export function useHistory<T>(initial: T, isEnabled: boolean = true) {
   const [history, setHistory] = useState<{ state: T; canUndo: boolean; canRedo: boolean }>({
     state: initial,
@@ -72,14 +86,7 @@ export function useHistory<T>(initial: T, isEnabled: boolean = true) {
   useEffect(() => {
     if (!isEnabled) return;
     const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTyping = !!target && (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable
-      );
-      if (isTyping || e.altKey) return;
+      if (shouldIgnoreGlobalShortcut(e)) return;
 
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {

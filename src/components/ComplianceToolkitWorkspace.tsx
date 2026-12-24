@@ -34,12 +34,49 @@ type RowId = 'privacy' | 'terms' | 'eula' | 'att' | 'nutrition' | 'deletion' | '
 const MASTER_STORAGE_KEY = 'mockup_app_compliance_master_draft';
 const TOOLKIT_STORAGE_KEY = 'mockup_app_compliance_toolkit';
 
+const VALID_PLATFORMS = new Set<string>(Object.keys(PLATFORM_LABELS));
+const VALID_OWNER_TYPES = new Set<string>(['individual', 'company']);
+const VALID_APP_TYPES = new Set<string>(['free', 'open_source', 'freemium', 'ad_supported', 'commercial']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeMasterDraft(raw: unknown): MasterDraft {
+  if (!isPlainObject(raw)) return DEFAULT_MASTER_DRAFT;
+  const next: Record<string, unknown> = { ...DEFAULT_MASTER_DRAFT };
+  for (const key of Object.keys(DEFAULT_MASTER_DRAFT) as Array<keyof MasterDraft>) {
+    const defVal = DEFAULT_MASTER_DRAFT[key];
+    const val = raw[key];
+    if (key === 'dataTypes' || key === 'services') {
+      if (Array.isArray(val) && val.every((item) => typeof item === 'string')) {
+        next[key] = val;
+      }
+    } else if (key === 'customServices') {
+      if (
+        Array.isArray(val) &&
+        val.every((item) => isPlainObject(item) && typeof item.name === 'string' && typeof item.url === 'string')
+      ) {
+        next[key] = val;
+      }
+    } else if (key === 'platform') {
+      if (typeof val === 'string' && VALID_PLATFORMS.has(val)) next[key] = val;
+    } else if (key === 'ownerType') {
+      if (typeof val === 'string' && VALID_OWNER_TYPES.has(val)) next[key] = val;
+    } else if (key === 'appType') {
+      if (typeof val === 'string' && VALID_APP_TYPES.has(val)) next[key] = val;
+    } else if (typeof val === typeof defVal) {
+      next[key] = val;
+    }
+  }
+  return next as unknown as MasterDraft;
+}
+
 function loadMasterDraft(): MasterDraft {
   try {
     const saved = localStorage.getItem(MASTER_STORAGE_KEY);
     if (!saved) return DEFAULT_MASTER_DRAFT;
-    const parsed = JSON.parse(saved);
-    return { ...DEFAULT_MASTER_DRAFT, ...parsed };
+    return sanitizeMasterDraft(JSON.parse(saved));
   } catch {
     return DEFAULT_MASTER_DRAFT;
   }
@@ -61,12 +98,20 @@ function loadToolkitState(): ToolkitState {
   try {
     const saved = localStorage.getItem(TOOLKIT_STORAGE_KEY);
     if (!saved) return DEFAULT_TOOLKIT_STATE;
-    const parsed = JSON.parse(saved);
-    return {
-      ...DEFAULT_TOOLKIT_STATE,
-      ...parsed,
-      checked: { ...DEFAULT_TOOLKIT_STATE.checked, ...parsed.checked },
-    };
+    const parsed: unknown = JSON.parse(saved);
+    if (!isPlainObject(parsed)) return DEFAULT_TOOLKIT_STATE;
+    const rawChecked = isPlainObject(parsed.checked) ? parsed.checked : {};
+    const checked: Record<RowId, boolean> = { ...DEFAULT_TOOLKIT_STATE.checked };
+    for (const id of Object.keys(DEFAULT_TOOLKIT_STATE.checked) as RowId[]) {
+      if (typeof rawChecked[id] === 'boolean') {
+        checked[id] = rawChecked[id] as boolean;
+      }
+    }
+    const highRiskType =
+      typeof parsed.highRiskType === 'string' && Object.hasOwn(HIGH_RISK_TYPE_LABELS, parsed.highRiskType)
+        ? (parsed.highRiskType as HighRiskType)
+        : DEFAULT_TOOLKIT_STATE.highRiskType;
+    return { highRiskType, checked };
   } catch {
     return DEFAULT_TOOLKIT_STATE;
   }
@@ -246,23 +291,48 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
   const [state, setState] = useState<ToolkitState>(loadToolkitState);
   const [step, setStep] = useState<ComplianceStep>('select');
 
+  const latestDraftRef = useRef(draft);
+  latestDraftRef.current = draft;
+  const lastSavedDraftRef = useRef(draft);
   const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
+    if (draft === lastSavedDraftRef.current) return;
     clearTimeout(draftSaveTimerRef.current);
     draftSaveTimerRef.current = setTimeout(() => {
-      try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(draft)); } catch { /* quota exceeded */ }
+      try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(draft)); } catch {}
+      lastSavedDraftRef.current = draft;
     }, 300);
     return () => clearTimeout(draftSaveTimerRef.current);
   }, [draft]);
 
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+  const lastSavedStateRef = useRef(state);
   const toolkitSaveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
+    if (state === lastSavedStateRef.current) return;
     clearTimeout(toolkitSaveTimerRef.current);
     toolkitSaveTimerRef.current = setTimeout(() => {
-      try { localStorage.setItem(TOOLKIT_STORAGE_KEY, JSON.stringify(state)); } catch { /* quota exceeded */ }
+      try { localStorage.setItem(TOOLKIT_STORAGE_KEY, JSON.stringify(state)); } catch {}
+      lastSavedStateRef.current = state;
     }, 300);
     return () => clearTimeout(toolkitSaveTimerRef.current);
   }, [state]);
+
+  useEffect(() => {
+    return () => {
+      if (latestDraftRef.current !== lastSavedDraftRef.current) {
+        clearTimeout(draftSaveTimerRef.current);
+        try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(latestDraftRef.current)); } catch {}
+        lastSavedDraftRef.current = latestDraftRef.current;
+      }
+      if (latestStateRef.current !== lastSavedStateRef.current) {
+        clearTimeout(toolkitSaveTimerRef.current);
+        try { localStorage.setItem(TOOLKIT_STORAGE_KEY, JSON.stringify(latestStateRef.current)); } catch {}
+        lastSavedStateRef.current = latestStateRef.current;
+      }
+    };
+  }, []);
 
   const updateDraft = (fields: Partial<MasterDraft>) => setDraft((d) => ({ ...d, ...fields }));
   const touchField = (field: string) => setTouched((t) => ({ ...t, [field]: true }));
@@ -643,6 +713,11 @@ function DocPreview({ sections, effectiveDate }: { sections: DocSection[]; effec
   );
 }
 
+function formatPermissionDisplay(key?: string, label?: string, empty = '—'): string {
+  if (!key) return empty;
+  return label ? `${label} (${key})` : key;
+}
+
 function buildPermissionMatrixMarkdown(privacyDraft: PrivacyDraft): string {
   const entries = buildPermissionMatrix(privacyDraft);
   const parts = ['# 追踪授权与系统权限话术配置表', ''];
@@ -651,7 +726,7 @@ function buildPermissionMatrixMarkdown(privacyDraft: PrivacyDraft): string {
   }
   parts.push('## 系统权限说明矩阵', '', '| 数据类型 | 苹果权限标识 | 安卓权限标识 | 推荐合规话术 |', '| --- | --- | --- | --- |');
   for (const e of entries) {
-    parts.push(`| ${PERMISSION_ENTRY_LABELS[e.dataTypeId] ?? e.dataTypeId} | ${e.iosKey ?? '-'} | ${e.androidPermission ?? '-'} | ${e.zh} |`);
+    parts.push(`| ${PERMISSION_ENTRY_LABELS[e.dataTypeId] ?? e.dataTypeId} | ${formatPermissionDisplay(e.iosKey, e.iosKeyLabel, '-')} | ${formatPermissionDisplay(e.androidPermission, e.androidPermissionLabel, '-')} | ${e.zh} |`);
   }
   parts.push('', '## 苹果权限配置片段', '', '```xml', renderInfoPlistSnippet(entries), '```');
   parts.push('', '## 安卓权限配置片段', '', '```xml', renderAndroidPermissionSnippet(entries), '```');
@@ -700,8 +775,8 @@ function AttRow({ privacyDraft, onToast }: { privacyDraft: PrivacyDraft; onToast
               {entries.map((e, i) => (
                 <tr key={i}>
                   <td>{PERMISSION_ENTRY_LABELS[e.dataTypeId] ?? e.dataTypeId}</td>
-                  <td>{e.iosKey ?? '—'}</td>
-                  <td>{e.androidPermission ?? '—'}</td>
+                  <td>{formatPermissionDisplay(e.iosKey, e.iosKeyLabel)}</td>
+                  <td>{formatPermissionDisplay(e.androidPermission, e.androidPermissionLabel)}</td>
                   <td>{e.zh}</td>
                 </tr>
               ))}

@@ -905,7 +905,9 @@ export function buildAccountDeletionSections(draft: PrivacyDraft): DocSection[] 
 export interface PermissionCopyEntry {
   dataTypeId: string;
   iosKey?: string;
+  iosKeyLabel?: string;
   androidPermission?: string;
+  androidPermissionLabel?: string;
   zh: string;
   en: string;
 }
@@ -913,34 +915,42 @@ export interface PermissionCopyEntry {
 const PERMISSION_COPY_MATRIX: Record<string, PermissionCopyEntry> = {
   photos: {
     dataTypeId: 'photos',
-    iosKey: '相册读取权限标识 (NSPhotoLibraryUsageDescription)',
-    androidPermission: '读取媒体图片权限 (READ_MEDIA_IMAGES)',
+    iosKey: 'NSPhotoLibraryUsageDescription',
+    iosKeyLabel: '相册读取权限标识',
+    androidPermission: 'READ_MEDIA_IMAGES',
+    androidPermissionLabel: '读取媒体图片权限',
     zh: '我们需要访问您的相册，以便您选择照片用于设置头像或编辑保存图片。',
     en: '我们需要访问您的相册，以便您选择照片用于设置头像或编辑保存图片。',
   },
   contacts: {
     dataTypeId: 'contacts',
-    iosKey: '通讯录权限标识 (NSContactsUsageDescription)',
-    androidPermission: '读取联系人权限 (READ_CONTACTS)',
+    iosKey: 'NSContactsUsageDescription',
+    iosKeyLabel: '通讯录权限标识',
+    androidPermission: 'READ_CONTACTS',
+    androidPermissionLabel: '读取联系人权限',
     zh: '我们需要访问您的通讯录联系人，以便帮您快速查找或邀请好友。',
     en: '我们需要访问您的通讯录联系人，以便帮您快速查找或邀请好友。',
   },
   precise_location: {
     dataTypeId: 'precise_location',
-    iosKey: '使用期间位置权限标识 (NSLocationWhenInUseUsageDescription)',
-    androidPermission: '精确位置权限 (ACCESS_FINE_LOCATION)',
+    iosKey: 'NSLocationWhenInUseUsageDescription',
+    iosKeyLabel: '使用期间位置权限标识',
+    androidPermission: 'ACCESS_FINE_LOCATION',
+    androidPermissionLabel: '精确位置权限',
     zh: '我们需要获取您的精确地理位置，以便为您提供附近地点推荐与位置导航服务。',
     en: '我们需要获取您的精确地理位置，以便为您提供附近地点推荐与位置导航服务。',
   },
   approximate_location: {
     dataTypeId: 'approximate_location',
-    androidPermission: '粗略位置权限 (ACCESS_COARSE_LOCATION)',
+    androidPermission: 'ACCESS_COARSE_LOCATION',
+    androidPermissionLabel: '粗略位置权限',
     zh: '我们需要获取您的大致位置信息，以便为您展示本地化的服务内容。',
     en: '我们需要获取您的大致位置信息，以便为您展示本地化的服务内容。',
   },
   device_id: {
     dataTypeId: 'device_id',
-    iosKey: '跨应用追踪权限标识 (NSUserTrackingUsageDescription)',
+    iosKey: 'NSUserTrackingUsageDescription',
+    iosKeyLabel: '跨应用追踪权限标识',
     zh: '我们需要获取您的设备标识符，仅用于为您提供更契合兴趣的个性化广告体验与效果评估。',
     en: '我们需要获取您的设备标识符，仅用于为您提供更契合兴趣的个性化广告体验与效果评估。',
   },
@@ -948,8 +958,10 @@ const PERMISSION_COPY_MATRIX: Record<string, PermissionCopyEntry> = {
 
 const CAMERA_SUPPLEMENTAL_ENTRY: PermissionCopyEntry = {
   dataTypeId: 'camera',
-  iosKey: '相机拍摄权限标识 (NSCameraUsageDescription)',
-  androidPermission: '相机硬件权限 (CAMERA)',
+  iosKey: 'NSCameraUsageDescription',
+  iosKeyLabel: '相机拍摄权限标识',
+  androidPermission: 'CAMERA',
+  androidPermissionLabel: '相机硬件权限',
   zh: '我们需要访问您的相机，以便您拍摄照片用于扫码识别或上传头像图片。',
   en: '我们需要访问您的相机，以便您拍摄照片用于扫码识别或上传头像图片。',
 };
@@ -957,6 +969,7 @@ const CAMERA_SUPPLEMENTAL_ENTRY: PermissionCopyEntry = {
 export function buildPermissionMatrix(draft: PrivacyDraft): PermissionCopyEntry[] {
   const entries: PermissionCopyEntry[] = [];
   for (const id of draft.dataTypes) {
+    if (!Object.hasOwn(PERMISSION_COPY_MATRIX, id)) continue;
     const entry = PERMISSION_COPY_MATRIX[id];
     if (entry) entries.push(entry);
     if (id === 'photos') entries.push(CAMERA_SUPPLEMENTAL_ENTRY);
@@ -973,17 +986,30 @@ export const ATT_PROMPT_COPY = {
   en: '我们需要获取您的设备标识符，仅用于为您提供更契合兴趣的个性化广告体验与效果评估。',
 };
 
+function escapeXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeXmlComment(s: string): string {
+  return s.replace(/-(?=-)/g, '- ');
+}
+
 export function renderInfoPlistSnippet(entries: PermissionCopyEntry[]): string {
   return entries
     .filter((e) => e.iosKey)
-    .map((e) => `<key>${e.iosKey}</key>\n<string>${e.zh}</string>`)
+    .map((e) => `<key>${escapeXml(e.iosKey!)}</key>\n<string>${escapeXml(e.zh)}</string>`)
     .join('\n');
 }
 
 export function renderAndroidPermissionSnippet(entries: PermissionCopyEntry[]): string {
   return entries
     .filter((e) => e.androidPermission)
-    .map((e) => `<!-- ${e.zh} -->\n<uses-permission android:name="android.permission.${e.androidPermission}" />`)
+    .map((e) => `<!-- ${escapeXmlComment(e.zh)} -->\n<uses-permission android:name="android.permission.${escapeXml(e.androidPermission!)}" />`)
     .join('\n');
 }
 

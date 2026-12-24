@@ -1,4 +1,4 @@
-import { Canvas, Rect, Circle, Textbox, FabricImage, Group, Shadow, Gradient, filters } from 'fabric';
+import { StaticCanvas, Rect, Circle, Textbox, FabricImage, Group, Shadow, Gradient, filters } from 'fabric';
 
 export interface DeviceInstance {
   id: string;
@@ -435,6 +435,10 @@ function computeTextBottomTitleTop(devices: DeviceInstance[] | undefined, canvas
 
 let renderGeneration = 0;
 
+export const cancelPendingCanvasRender = () => {
+  renderGeneration++;
+};
+
 const isValidCssColor = (color: string | undefined): boolean => {
   if (!color || typeof color !== 'string') return false;
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color.trim()) ||
@@ -445,7 +449,7 @@ const safeColor = (color: string | undefined, fallback: string = '#f5f5f4'): str
   isValidCssColor(color) ? color!.trim() : fallback;
 
 export const updateCanvas = async (
-  canvas: Canvas,
+  canvas: StaticCanvas,
   state: CanvasState,
   pageIndex: number = 0,
   skipConcurrencyGuard: boolean = false
@@ -1105,8 +1109,11 @@ export const updateCanvas = async (
     if (subtitleObj) canvas.bringObjectToFront(subtitleObj);
   }
 
-  // 重新渲染画布
-  canvas.requestRenderAll();
+  if (skipConcurrencyGuard) {
+    canvas.renderAll();
+  } else {
+    canvas.requestRenderAll();
+  }
 };
 
 // 拖拽/缩放/旋转手柄操作结束后 (object:modified) 的最终变换值
@@ -1237,7 +1244,7 @@ export function computeTextTransformUpdate(
 /**
  * 辅助函数：绘制纯色背景
  */
-const drawSolidBackground = (canvas: Canvas, w: number, h: number, color: string) => {
+const drawSolidBackground = (canvas: StaticCanvas, w: number, h: number, color: string) => {
   const bg = new Rect({
     left: 0,
     top: 0,
@@ -1351,17 +1358,24 @@ export const extractPaletteFromImage = (imageSrc: string): Promise<string[]> => 
     const img = new Image();
     img.crossOrigin = 'Anonymous';
     img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(['#f5f5f4', '#e5e5e4']);
+      const fallback = ['#f5f5f4', '#e5e5e4'];
+      let data: Uint8ClampedArray;
+      const size = 48;
+      try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(fallback);
+          return;
+        }
+        canvas.width = size;
+        canvas.height = size;
+        ctx.drawImage(img, 0, 0, size, size);
+        ({ data } = ctx.getImageData(0, 0, size, size));
+      } catch {
+        resolve(fallback);
         return;
       }
-      const size = 48;
-      canvas.width = size;
-      canvas.height = size;
-      ctx.drawImage(img, 0, 0, size, size);
-      const { data } = ctx.getImageData(0, 0, size, size);
 
       // 将像素软化到适合做背景衬底的明度与饱和度范围，避免高饱和纯红/纯绿喧宾夺主
       const softenForEditorialBg = (r: number, g: number, b: number): [number, number, number] => {

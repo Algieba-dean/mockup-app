@@ -69,7 +69,7 @@ No standalone model checker or SMT verifier (Java/TLC, Z3, Lean) is installed in
 1. Replay the printed `Shortest counterexample` by hand against `src/utils/useHistory.ts` (read `commit`, `set`, `undo`, `redo`, and `stateRef` / `pastRef` / `futureRef`).
 2. Check whether `src/utils/useHistory.ts` changed how it uses React hooks (`useState`, `useRef`, `useCallback`, `useEffect`), `Date.now()`, or its constants (`MAX_HISTORY`, `COALESCE_WINDOW_MS`). If so, update the minimal hook runtime or constants in `scripts/check-use-history.mjs` first so the harness stays true to the code.
 3. If the counterexample genuinely reproduces in the code's own logic (or under `<StrictMode>`), treat it as a **real finding**. Do not weaken the property or harness to make it pass.
-4. When intentionally changing `useHistory`'s contract (for example, changing `MAX_HISTORY` or `COALESCE_WINDOW_MS`), update both `scripts/check-use-history.mjs` and the tables above, rerun the checker, and only then update the sync commit hash.
+4. When intentionally changing `useHistory`'s contract (for example, changing `MAX_HISTORY` or `COALESCE_WINDOW_MS`), update both `scripts/check-use-history.mjs` and the tables above, rerun the checker, and only then update the sync commit hash. Keep non-monotonic return-to-prior-value cases (`P8`) when editing the generator, because monotonic `nextVer` sequences cannot trigger `Object.is` bailouts on `undo()`. Keep the `e.altKey` check (`P9`) whenever changing keyboard shortcut conditions.
 
 ## Resolved Findings (fixed in `734d48f16a516cbbcb6eef7dab469ae313d38090`)
 
