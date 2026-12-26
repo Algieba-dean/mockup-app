@@ -8,10 +8,17 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "check:invariants": "node scripts/check-invariants.mjs && node .agents/skills/verify-use-history/scripts/check-use-history.mjs",
+    "test:offline": "npm run build && node scripts/check-offline.mjs",
     "preview": "vite preview",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=\"${PLAYWRIGHT_BROWSERS_PATH-$PWD/tmp/playwright-browsers}\" playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/cormorant-garamond": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/lora": "^6.0.0",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource-variable/playfair-display": "^6.0.0",
     "fabric": "^7.4.0",
     "jszip": "^3.10.1",
     "lucide-react": "^1.23.0",

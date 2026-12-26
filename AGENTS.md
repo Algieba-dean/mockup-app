@@ -12,6 +12,7 @@ Rules paired with what enforces them. Update this table whenever a recurring mis
 | Keep `useHistory` safe under React 19 `<StrictMode>`, no-ops, `Object.is` bailouts, bounds, and `AltGr`. | `npm run check:invariants` (`.agents/skills/verify-use-history/scripts/check-use-history.mjs`) + CI |
 | Use non-passive native wheel listeners when preventing scroll on canvas/icon previews. | Playwright E2E (`tests/mockup-app.spec.ts`) + CI |
 | Follow React Hook rules and keep zero lint/type errors in `src/`. | `npx oxlint src/` and `npx tsc -p tsconfig.app.json --noEmit` |
+| Save screenshot assets and page references atomically and report failed writes. | Playwright (`tests/project.spec.ts`) |
 
 ## Commands
 

@@ -1,4 +1,4 @@
-import { StaticCanvas, Rect, Circle, Textbox, FabricImage, Group, Shadow, Gradient, filters } from 'fabric';
+import { Canvas, type FabricObject, StaticCanvas, Rect, Circle, Textbox, FabricImage, Group, Shadow, Gradient, filters } from 'fabric';
 
 export interface DeviceInstance {
   id: string;
@@ -476,8 +476,8 @@ export const updateCanvas = async (
   }
   if (isStale()) return;
 
-  // 1. 清空画布
-  canvas.clear();
+  // Keep the previous frame interactive while device images decode.
+  const objects: FabricObject[] = [];
 
   // 2. 绘制画布背景
   if (state.bgType === 'panoramic' && loadedBgImg) {
@@ -513,10 +513,10 @@ export const updateCanvas = async (
         bgImg.filters.push(blurFilter);
         bgImg.applyFilters();
       }
-      canvas.add(bgImg);
+      objects.push(bgImg);
     } catch (error) {
       console.error('Failed to load panoramic background', error);
-      drawSolidBackground(canvas, canvasWidth, canvasHeight, cleanBgColor);
+      objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
   } else if (state.bgType === 'image' && loadedBgImg) {
     // 普通单页纹理背景
@@ -556,10 +556,10 @@ export const updateCanvas = async (
         bgImg.filters.push(blurFilter);
         bgImg.applyFilters();
       }
-      canvas.add(bgImg);
+      objects.push(bgImg);
     } catch (error) {
       console.error('Failed to load template background image', error);
-      drawSolidBackground(canvas, canvasWidth, canvasHeight, cleanBgColor);
+      objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
   } else if (state.bgType === 'gradient' && state.bgGradient && state.bgGradient.length >= 2) {
     // 渐变填充模式
@@ -588,14 +588,14 @@ export const updateCanvas = async (
         ]
       });
       gradientBackground.set({ fill: linearGrad });
-      canvas.add(gradientBackground);
+      objects.push(gradientBackground);
     } catch (error) {
       console.error('Failed to render gradient background', error);
-      drawSolidBackground(canvas, canvasWidth, canvasHeight, cleanBgColor);
+      objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
   } else {
     // 默认纯色背景
-    drawSolidBackground(canvas, canvasWidth, canvasHeight, cleanBgColor);
+    objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
   }
 
   // 3. 相对定位计算对比色 (若用户指定了有效自定义文字颜色则优先使用)
@@ -646,7 +646,7 @@ export const updateCanvas = async (
     (title as unknown as { data: Record<string, unknown> }).data = { role: 'title' };
     // 仅保留四角缩放 + 旋转手柄，隐藏四边中点手柄 (避免拖出与自动换行宽度冲突的独立拉伸)
     title.setControlsVisibility({ ml: false, mr: false, mt: false, mb: false });
-    canvas.add(title);
+    objects.push(title);
     titleObj = title;
     // 记录本次实际渲染的标题高度，供副标题基准定位与交互反解使用
     (canvas as unknown as { _lastTitleHeight: number })._lastTitleHeight = title.height || 0;
@@ -678,7 +678,7 @@ export const updateCanvas = async (
     });
     (subtitle as unknown as { data: Record<string, unknown> }).data = { role: 'subtitle' };
     subtitle.setControlsVisibility({ ml: false, mr: false, mt: false, mb: false });
-    canvas.add(subtitle);
+    objects.push(subtitle);
     subtitleObj = subtitle;
     // 记录本次实际渲染的副标题高度，供动态设备基准线与交互反解使用
     (canvas as unknown as { _lastSubtitleHeight: number })._lastSubtitleHeight = subtitle.height || 0;
@@ -743,7 +743,7 @@ export const updateCanvas = async (
           skewX: devInst.skewX,
         });
 
-        canvas.add(glassPanel);
+        objects.push(glassPanel);
       }
 
       // 6B. 光学投影补偿算法 (角度越大，投影偏移越明显)
@@ -1099,9 +1099,14 @@ export const updateCanvas = async (
       // 仅保留四角缩放 + 旋转手柄，隐藏四边中点手柄 (机型整体等比缩放，不支持单轴拉伸变形)
       deviceGroup.setControlsVisibility({ ml: false, mr: false, mt: false, mb: false });
 
-      canvas.add(deviceGroup);
+      objects.push(deviceGroup);
     }
   }
+
+  if (isStale()) return;
+  const selected = canvas instanceof Canvas ? canvas.getActiveObject() : undefined;
+  canvas.clear();
+  canvas.add(...objects);
 
   // 默认将文字置于设备上方，防止用户放大或上移设备后遮盖标题/副标题
   if (state.textOnTop !== false) {
@@ -1114,6 +1119,7 @@ export const updateCanvas = async (
   } else {
     canvas.requestRenderAll();
   }
+  return selected;
 };
 
 // 拖拽/缩放/旋转手柄操作结束后 (object:modified) 的最终变换值
@@ -1244,8 +1250,8 @@ export function computeTextTransformUpdate(
 /**
  * 辅助函数：绘制纯色背景
  */
-const drawSolidBackground = (canvas: StaticCanvas, w: number, h: number, color: string) => {
-  const bg = new Rect({
+const solidBackground = (w: number, h: number, color: string) => {
+  return new Rect({
     left: 0,
     top: 0,
     width: w,
@@ -1259,7 +1265,6 @@ const drawSolidBackground = (canvas: StaticCanvas, w: number, h: number, color: 
     selectable: false,
     hoverCursor: 'default',
   });
-  canvas.add(bg);
 };
 
 const sampleImageTextColor = (

@@ -1,3 +1,4 @@
+import { savedPages } from './helpers';
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import JSZip from 'jszip';
@@ -738,7 +739,7 @@ test.describe('MockupApp E2E Tests', () => {
     await page.locator('button.ds-segmented-item:has-text("渐变")').click();
     await page.locator('button:has-text("石墨深灰渐变")').click();
     await page.locator('button[aria-label="撤销"]').click();
-    const pagesAfterUndo = await page.evaluate(() => JSON.parse(localStorage.getItem('mockup_app_pages') || '[]'));
+    const pagesAfterUndo = await savedPages(page);
     expect(pagesAfterUndo[0].bgColor).toBe('#f5f5f4');
 
     await page.locator('button[role="tab"]:has-text("素材")').click();
@@ -750,11 +751,9 @@ test.describe('MockupApp E2E Tests', () => {
     await page.locator('button.ds-segmented-item:has-text("连图")').click();
     await page.locator('button:has-text("智能提取截图配色")').click();
     await expect.poll(async () => {
-      return await page.evaluate(() => {
-        const ps = JSON.parse(localStorage.getItem('mockup_app_pages') || '[]');
-        return ps.length === 2 && ps[0].bgType === 'gradient' && ps[1].bgType === 'gradient' &&
-          JSON.stringify(ps[0].bgGradient) === JSON.stringify(ps[1].bgGradient);
-      });
+      const ps = await savedPages(page);
+      return ps.length === 2 && ps[0].bgType === 'gradient' && ps[1].bgType === 'gradient' &&
+        JSON.stringify(ps[0].bgGradient) === JSON.stringify(ps[1].bgGradient);
     }).toBe(true);
   });
 
@@ -777,10 +776,8 @@ test.describe('MockupApp E2E Tests', () => {
   });
 
   test('uses unique default device IDs and ignores stale canvas events during page switch debounce', async ({ page }) => {
-    const defaultDeviceIds = await page.evaluate(() => {
-      const ps = JSON.parse(localStorage.getItem('mockup_app_pages') || '[]');
-      return ps.map((p: { devices: Array<{ id: string }> }) => p.devices[0]?.id);
-    });
+    await expect(page.locator('header [title*="保存"]')).toBeVisible();
+    const defaultDeviceIds = (await savedPages(page)).map(p => p.devices[0]?.id);
     expect(defaultDeviceIds).toHaveLength(2);
     expect(defaultDeviceIds[0]).not.toBe(defaultDeviceIds[1]);
 

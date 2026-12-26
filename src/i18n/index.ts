@@ -6,6 +6,7 @@ export type Locale = 'zh-CN' | 'en-US';
 export const zhCN = {
   app: {
     brandName: '极简造物',
+    loading: '正在加载…',
     pageTitle: '极简造物',
     nav: {
       screenshots: '商店截图',
@@ -27,6 +28,8 @@ export const zhCN = {
       iconHistory: '查看历史方案',
       exportZip: '导出压缩包',
       exportZipTitle: '导出多尺寸压缩包',
+      saving: '正在保存…',
+      saveFailed: '保存失败，请先导出，暂勿刷新',
       savedJustNow: '刚刚',
       savedSecondsAgo: '{n} 秒前',
       savedMinutesAgo: '{n} 分钟前',

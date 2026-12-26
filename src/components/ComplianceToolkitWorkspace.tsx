@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useId, isValidElement, cloneElement } from 'react';
 import { Copy, Download, FileText, AlertTriangle, ChevronDown, ArrowRight, ArrowLeft } from 'lucide-react';
-import JSZip from 'jszip';
 import { getMessages, formatMessage } from '../i18n';
 import {
   DATA_TYPE_CATALOG,
@@ -358,6 +357,7 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
 
   const handleZipDownload = async () => {
     try {
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       if (state.checked.privacy) zip.file('privacy-policy.html', renderSectionsToHtml(m.rows.privacyTitle, draft.effectiveDate, privacySections));
       if (state.checked.terms) zip.file('terms-of-use.html', renderSectionsToHtml(m.rows.termsTitle, draft.effectiveDate, termsSections));

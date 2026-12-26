@@ -20,6 +20,8 @@
 
 ---
 
+生产版首次联网打开并完成缓存后，可在同一浏览器离线刷新。离线缓存需要 HTTPS 或本机开发地址。
+
 ## 二、 架构、设计与交互铁律（Engineering & Design Rules）
 
 在后续迭代或扩展本项目时，必须严格遵守以下设计、交互与工程规范（同步收录于 `openspec/specs/`）：
@@ -48,7 +50,7 @@
   - 全局 `Ctrl/Cmd + Z` 监听器必须跳过处于焦点状态的 `<input>`、`<textarea>`、`<select>` 与 `contentEditable` 元素，保护原生文本输入撤销；
   - 仅在 `screenshots` 模块激活画布撤销快捷键与顶部撤销/重做按钮；
   - 高频连续变更（如拖动滑块、取色器）必须传入 `coalesceKey` 在 600ms 窗口内合并历史快照，防止单次拖拽冲垮历史栈。
-- **去重式本地持久化**：写入 `localStorage` 时，`mockup_app_pages` 中的设备截图必须通过 `dehydratePagesForStorage` 替换为指向 `mockup_app_screenshots` 的轻量索引引用（`__ss_ref__:N`），严禁将同一张 Base64 大图在多个存储键中重复序列化。
+- **去重式本地持久化**：商店截图和画幅在同一笔 IndexedDB 事务中保存。画幅通过 `__ss_ref__:N` 引用素材。首次加载会读取旧版 localStorage 草稿。请等保存完成再刷新，保存失败时先导出作品。清除站点数据会删除本机草稿。
 
 ---
 
@@ -67,6 +69,9 @@ node .devin/skills/impeccable/scripts/detect.mjs --json src
 # TypeScript 类型检查与生产构建
 npm run build
 
-# 运行 Playwright 端到端测试套件 (16 项全流程验证)
+# 运行 Playwright 端到端测试套件
 npm run test:e2e
+
+# 构建生产版并验证断网刷新、字体、导出和合规工具
+npm run test:offline
 ```
