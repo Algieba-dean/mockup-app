@@ -15,6 +15,14 @@ export const FocusTrap: React.FC<FocusTrapProps> = ({ children, onEscape }) => {
     if (!el) return;
     const first = el.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus();
+
+    // Native undo can target a previously edited field behind the dialog.
+    const guardHistory = (event: InputEvent) => {
+      if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
+      if (event.target instanceof Node && !el.contains(event.target)) event.preventDefault();
+    };
+    document.addEventListener('beforeinput', guardHistory);
+    return () => document.removeEventListener('beforeinput', guardHistory);
   }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

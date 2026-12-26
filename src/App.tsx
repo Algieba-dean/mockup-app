@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { type ProjectStorage, saveProject } from './utils/projectStore';
 import { Canvas, StaticCanvas } from 'fabric';
-import JSZip from 'jszip';
 import { Info, Search } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -15,8 +15,11 @@ import { cropImageToSquare, detectAlphaChannel, detectEdgeColor, renderIconFrame
 import type { IconBgMode } from './utils/iconManager';
 import { IconHistoryDrawer } from './components/IconHistoryDrawer';
 import type { IconHistoryEntry } from './components/IconHistoryDrawer';
-import { PrivacyToolWorkspace } from './components/PrivacyToolWorkspace';
 import { getMessages, formatMessage } from './i18n';
+
+const PrivacyToolWorkspace = lazy(async () => ({
+  default: (await import('./components/PrivacyToolWorkspace')).PrivacyToolWorkspace,
+}));
 
 const appMsg = getMessages().app;
 
@@ -402,6 +405,8 @@ const PANORAMIC_BG_FIELDS = new Set<keyof MockupPage>([
   'bgBlur',
 ]);
 
+type CanvasTarget = { data?: { role?: string; deviceId?: string } };
+
 type AnnotatedCanvas = Canvas & {
   _lastTitleHeight?: number;
   _lastSubtitleHeight?: number;
@@ -420,7 +425,21 @@ function createUniqueId(prefix: string): string {
 
 const DEFAULT_BG_GRADIENT = ['#f5f5f4', '#e5e5e4'];
 
-function App() {
+function initialProject(storage: ProjectStorage | null) {
+  const snapshot = storage?.project;
+  if (snapshot && isValidPages(snapshot.pages) && isStringArray(snapshot.screenshots)) {
+    return { db: storage.db, pages: snapshot.pages, screenshots: snapshot.screenshots };
+  }
+  // Never overwrite an unreadable project with defaults.
+  return {
+    db: snapshot ? null : storage?.db,
+    pages: loadSavedState('mockup_app_pages', DEFAULT_PAGES, isValidPages),
+    screenshots: loadSavedState('mockup_app_screenshots', [], isStringArray),
+  };
+}
+
+function App({ storage }: { storage: ProjectStorage | null }) {
+  const [project] = useState(() => initialProject(storage));
   // App Routing & Theme State
   const [activeTool, setActiveTool] = useState<string>('screenshots');
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
@@ -447,13 +466,13 @@ function App() {
 
   // Asset Library
   const [screenshots, setScreenshots] = useState<string[]>(
-    () => loadSavedState<string[]>('mockup_app_screenshots', [], isStringArray)
+    project.screenshots
   );
   const [selectedScreenshotIndex, setSelectedScreenshotIndex] = useState<number>(-1);
 
   // Multi-page slides list (with undo/redo)
   const [initialPages] = useState<MockupPage[]>(() =>
-    hydratePagesFromStorage(loadSavedState('mockup_app_pages', DEFAULT_PAGES, isValidPages), screenshots)
+    hydratePagesFromStorage(project.pages, screenshots)
   );
   const { state: pages, set: setPages, undo, redo, canUndo, canRedo } = useHistory<MockupPage[]>(
     initialPages,
@@ -801,6 +820,7 @@ function App() {
       sourceCanvas.height = img.naturalHeight;
       sourceCanvas.getContext('2d')!.drawImage(img, 0, 0);
 
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       await buildIconZip(zip, {
         sourceCanvas,
@@ -1170,7 +1190,7 @@ function App() {
 
     const handleObjectSelected = (e: { selected?: unknown[] }) => {
       if (!isCanvasInSync()) return;
-      const target = e.selected?.[0] as { data?: { role?: string; deviceId?: string } } | undefined;
+      const target = e.selected?.[0] as CanvasTarget | undefined;
       if (target?.data?.role === 'device' && target.data.deviceId) {
         const { devices: curDevices } = latestEditableStateRef.current;
         const idx = curDevices.findIndex((d) => d.id === target.data?.deviceId);
@@ -1310,23 +1330,22 @@ function App() {
   // No more bidirectional sync effects needed — pages[activePageIndex] is the
   // single source of truth and the setter functions above update it directly.
 
-  // Persist pages and screenshots to localStorage
-  // lastSavedAt 驱动 header 里的"已自动保存"状态指示，让用户能确认自己的编辑
-  // 确实落盘了 (Nielsen #1 系统状态可见性)，而不是只能"信任"自动保存默默发生。
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
-
+  const [lastWrite, setLastWrite] = useState<{
+    pages: MockupPage[];
+    screenshots: string[];
+    result: number | 'failed';
+  }>();
+  const saveStatus = !project.db ? 'failed'
+    : lastWrite?.pages === pages && lastWrite.screenshots === screenshots ? lastWrite.result : 'saving';
   useEffect(() => {
-    try {
-      localStorage.setItem('mockup_app_screenshots', JSON.stringify(screenshots));
-      localStorage.setItem('mockup_app_pages', JSON.stringify(dehydratePagesForStorage(pages, screenshots)));
-      setLastSavedAt(Date.now());
-    } catch {
-      // Quota exceeded: still keep dehydrated pages metadata if possible
-      try {
-        localStorage.setItem('mockup_app_pages', JSON.stringify(dehydratePagesForStorage(pages, [])));
-      } catch { /* ignore */ }
-    }
-  }, [pages, screenshots]);
+    if (!project.db) return;
+    let current = true;
+    saveProject(project.db, { pages: dehydratePagesForStorage(pages, screenshots), screenshots }).then(
+      () => { if (current) setLastWrite({ pages, screenshots, result: Date.now() }); },
+      () => { if (current) setLastWrite({ pages, screenshots, result: 'failed' }); },
+    );
+    return () => { current = false; };
+  }, [project.db, pages, screenshots]);
 
   // Draw and render the FabricJS canvas when state changes (debounced)
   const drawTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1355,7 +1374,9 @@ function App() {
       }
       if (cancelled) return;
 
-      await updateCanvas(
+      // Fabric clears the previous objects on redraw, including selections made during the debounce.
+      const sameView = annotated._renderedPageId === renderPageId && annotated._renderedSpecId === renderSpecId;
+      const selected = await updateCanvas(
         fabricCanvas,
         {
           bgType,
@@ -1394,6 +1415,18 @@ function App() {
       annotatedCanvas._renderedPageId = renderPageId;
       annotatedCanvas._renderedSpecId = renderSpecId;
       annotatedCanvas._renderPending = false;
+
+      const selection = sameView ? (selected as CanvasTarget | undefined)?.data : undefined;
+      if (selection?.role && !fabricCanvas.getActiveObject()) {
+        const replacement = fabricCanvas.getObjects().find((object) => {
+          const data = (object as CanvasTarget).data;
+          return data?.role === selection.role && data?.deviceId === selection.deviceId;
+        });
+        if (replacement) {
+          fabricCanvas.setActiveObject(replacement);
+          fabricCanvas.requestRenderAll();
+        }
+      }
 
       if (renderDevices.length > 0) {
         const lastTitleHeight = annotatedCanvas._lastTitleHeight || 0;
@@ -1729,6 +1762,7 @@ function App() {
 
     let exportCanvas: StaticCanvas | null = null;
     try {
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
 
       // 创建离线静态 canvas 元素 (StaticCanvas 无需绑定 mouse/touch 交互层，导出重采样更快)
@@ -1824,7 +1858,7 @@ function App() {
         canUndo={canUndo}
         canRedo={canRedo}
         onToggleHistory={() => setShowIconHistoryDrawer(!showIconHistoryDrawer)}
-        lastSavedAt={lastSavedAt}
+        saveStatus={saveStatus}
         onShowHelp={() => { setHelpSearchQuery(''); setShowHelpModal(true); }}
       />
 
@@ -1832,7 +1866,9 @@ function App() {
       <div className={`app-main ${activeTool === 'privacy' ? 'full-bleed' : leftSidebarCollapsed && rightSidebarCollapsed ? 'both-collapsed' : leftSidebarCollapsed ? 'left-collapsed' : rightSidebarCollapsed ? 'right-collapsed' : ''}`}>
         {activeTool === 'privacy' && (
           <main className="privacy-tool-container">
-            <PrivacyToolWorkspace onToast={showToast} />
+            <Suspense fallback={<span role="status">{appMsg.loading}</span>}>
+              <PrivacyToolWorkspace onToast={showToast} />
+            </Suspense>
           </main>
         )}
         {activeTool !== 'privacy' && (

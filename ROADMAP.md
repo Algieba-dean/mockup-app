@@ -8,6 +8,8 @@
 - [x] **图标生成** — 单图上传、iOS/Android 平台遮罩预览、内边距/背景/自适应前景定制，导出 iOS `AppIcon.appiconset` + Android mipmap/adaptive/Play Store 图标集（`openspec/specs/icon-generator`, `icon-export`）
 - [x] **隐私政策 / 使用条款** — 分步向导生成隐私政策与使用条款，含数据收集/第三方服务披露目录、GDPR/CCPA/COPPA 合规选项，纯前端模板拼装，支持复制/HTML/Markdown 导出（`openspec/specs/privacy-policy-generator`）
 
+- [x] **商店隐私申报** — 共用一份问卷生成 Apple 隐私标签对照表与 Google Play 数据安全 CSV。
+
 ## 待规划
 
 ### 1. 视觉素材（可复用画布渲染 + ZIP 导出范式）
@@ -21,8 +23,6 @@
 - [ ] **What's New / 更新日志生成器** — 每次发版的 Release Notes 排版工具
 
 ### 3. 法务与合规（可直接复用隐私政策生成器已收集的数据）
-- [ ] **Google Play Data Safety 表单助手** — 复用 `src/utils/legalDocManager.ts` 的 `PrivacyDraft`（已选数据类型/第三方服务）自动映射生成 Data Safety 问卷答案
-- [ ] **Apple 隐私"营养标签"助手** — 同理复用 `PrivacyDraft`，生成 App Store Connect 的 App Privacy 详情数据类型/用途矩阵
 - [ ] **加密出口合规声明助手** — Apple 上架时的加密使用问卷（开发者常见困惑点）
 - [ ] **年龄分级问卷助手** — 内容分级问卷（暴力/赌博/UGC 等）标准化问答
 
@@ -34,7 +34,6 @@
 
 ## 优先级建议
 
-- **Data Safety 表单助手 / Apple 隐私标签助手** 优先级最高：直接复用隐私政策生成器已建立的 `PrivacyDraft` 数据模型，用户无需重新回答一遍数据收集问题。
 - **Feature Graphic 生成器** 是视觉素材中最明显的空缺，且可完全复用 `screenshot-canvas` / `multi-size-export` 已验证的渲染与打包模式。
 
 ---

@@ -19,7 +19,7 @@ interface AppHeaderProps {
   canUndo: boolean;
   canRedo: boolean;
   onToggleHistory?: () => void;
-  lastSavedAt?: number | null;
+  saveStatus: number | 'saving' | 'failed';
   onShowHelp?: () => void;
 }
 
@@ -85,7 +85,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   canUndo,
   canRedo,
   onToggleHistory,
-  lastSavedAt,
+  saveStatus,
   onShowHelp,
 }) => {
   return (
@@ -103,7 +103,11 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         )}
         <Layers size={17} strokeWidth={1.75} style={{ color: 'var(--accent)', flexShrink: 0 }} />
         <h1>{m.brandName}</h1>
-        {activeTool !== 'privacy' && <SaveStatusIndicator lastSavedAt={lastSavedAt} />}
+        {activeTool === 'screenshots' && (
+          saveStatus === 'failed' ? <span role="alert">{m.header.saveFailed}</span>
+            : saveStatus === 'saving' ? <span role="status">{m.header.saving}</span>
+            : <SaveStatusIndicator lastSavedAt={saveStatus} />
+        )}
       </div>
 
       <nav className="app-nav" aria-label="工作区切换">

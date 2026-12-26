@@ -100,11 +100,11 @@ The system SHALL debounce canvas redraws to avoid per-keystroke rendering.
 - **THEN** the canvas redraw is deferred by 150-200ms after the last keystroke.
 
 ### Requirement: Font loading optimization
-The system SHALL load Google Fonts without blocking first paint.
+The system SHALL serve bundled fonts locally without blocking first paint.
 
 #### Scenario: Initial page load
 - **WHEN** the app loads for the first time
-- **THEN** fonts are loaded via `<link rel="preload">` or `<link rel="stylesheet">` in `index.html` (not CSS `@import`), with `font-display: swap`.
+- **THEN** fonts load from the same origin with `font-display: swap`. After the production worker finishes installing, reload and tool switching must work offline.
 
 ### Requirement: Component memoization
 The system SHALL avoid unnecessary re-renders of child components.
@@ -115,7 +115,7 @@ The system SHALL avoid unnecessary re-renders of child components.
 
 ### Acceptance Criteria
 - [x] Canvas redraw debounced (150ms) for text input changes
-- [x] Google Fonts loaded via `<link>` in `index.html`, not CSS `@import`
+- [x] Font files served locally and cached for offline use
 - [x] Key setter functions wrapped in `useCallback` (`handleUploadScreenshot`, `handleDeletePage`)
 - [x] Child components wrapped in `React.memo` (`AppHeader`, `CanvasViewport`, `AssetDock`)
 - [x] `npm run build` passes
@@ -185,4 +185,4 @@ The system SHALL manage all user-facing strings via `src/i18n/index.ts` (`getMes
 - **Multi-Aspect Preview Switcher**: The viewport zoom bar SHALL allow switching preview dimensions (`1242×2208`, `1290×2796`, `2048×2732`) for true WYSIWYG before export.
 - **Bidirectional Canvas-Panel Sync**: Selecting/modifying a device on the canvas MUST sync `activeDeviceIndex` in `RightPropertiesPanel`; exiting inline text editing on the canvas MUST sync back to `title`/`subtitle`; double-clicking any range slider MUST reset it to its default value.
 - **Safe History & Input Protection**: `useHistory` MUST ignore `Ctrl/Cmd+Z` when focus is inside `<input>`, `<textarea>`, `<select>`, or `contentEditable`, coalesce rapid slider updates via `coalesceKey`, and clamp `activePageIndex` (`safePageIndex`) to prevent out-of-bounds crashes.
-- **Storage Deduplication**: `mockup_app_pages` persisted in `localStorage` MUST dehydrate `screenshotSrc` into index references (`__ss_ref__:N`) pointing to `mockup_app_screenshots` to avoid duplicate Base64 storage.
+- **Storage Deduplication**: IndexedDB MUST commit pages and screenshots together. Pages reference assets by index (`__ss_ref__:N`). Import legacy localStorage drafts only when there is no IndexedDB snapshot. Show success only after commit. On abort show a failure and retain the prior snapshot.
