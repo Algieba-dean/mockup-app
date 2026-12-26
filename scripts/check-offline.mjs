@@ -14,7 +14,7 @@ try {
   page.on('request', request => requested.push(request.url()))
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('canvas')
-  await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active)
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
   assert.ok(!requested.some(url => /jszip\.min|PrivacyToolWorkspace|fonts\.googleapis/.test(url)))
 
   await context.setOffline(true)
