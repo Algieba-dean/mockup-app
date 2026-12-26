@@ -37,9 +37,9 @@ jobs:
       shell: bash
       run: |
         if ! npm run test:offline 2>&1 | tee "$RUNNER_TEMP/offline.log"; then
-          tail -30 "$RUNNER_TEMP/offline.log" | while IFS= read -r line; do
-            echo "::error title=Offline build::${line//'%'/'%25'}"
-          done
+          log=$(tail -40 "$RUNNER_TEMP/offline.log")
+          log=${log//'%'/'%25'}
+          echo "::error title=Offline build::${log//$'\n'/'%0A'}"
           exit 1
         fi
 
