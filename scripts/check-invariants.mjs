@@ -160,16 +160,11 @@ function checkStorageValidation() {
 
 function checkExportAndMount() {
   const appSrc = read('src/App.tsx');
-  const exportStart = appSrc.indexOf('const runZipExport = async');
-  const exportEnd = appSrc.indexOf('return (', exportStart);
-  assert(exportStart !== -1 && exportEnd !== -1, 'export.locateFn', 'Could not locate runZipExport in src/App.tsx');
-  if (exportStart !== -1 && exportEnd !== -1) {
-    const fn = appSrc.slice(exportStart, exportEnd);
-    assert(fn.includes('new StaticCanvas('), 'export.usesStaticCanvas', 'runZipExport must use StaticCanvas');
-    assert(!fn.includes('new Canvas('), 'export.noInteractiveCanvas', 'runZipExport must not instantiate interactive Canvas');
-    assert(!fn.includes('exportCanvas.renderAll()'), 'export.noDuplicateRenderAll', 'Remove duplicate exportCanvas.renderAll(); updateCanvas renders synchronously when exporting');
-    assert(/finally\s*\{[\s\S]*?exportCanvas\?\.dispose\(\)/.test(fn), 'export.disposeInFinally', 'exportCanvas?.dispose() must run in finally');
-  }
+  const fn = read('src/features/screenshots/export.ts');
+  assert(fn.includes('new StaticCanvas('), 'export.usesStaticCanvas', 'buildScreenshotZip must use StaticCanvas');
+  assert(!fn.includes('new Canvas('), 'export.noInteractiveCanvas', 'buildScreenshotZip must not instantiate interactive Canvas');
+  assert(!fn.includes('exportCanvas.renderAll()'), 'export.noDuplicateRenderAll', 'Remove duplicate exportCanvas.renderAll(); updateCanvas renders synchronously when exporting');
+  assert(/finally\s*\{[\s\S]*?exportCanvas\.dispose\(\)/.test(fn), 'export.disposeInFinally', 'exportCanvas.dispose() must run in finally');
 
   assert(
     /className="viewport-container"\s+style=\{\{\s*display:\s*activeTool\s*===\s*'privacy'\s*\?\s*'none'\s*:\s*undefined/.test(appSrc),

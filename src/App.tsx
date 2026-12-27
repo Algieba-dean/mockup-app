@@ -6,8 +6,8 @@ import type { ProjectStorage } from './core/storage/projectStore';
 import { DEFAULT_ICON_STATE, sanitizeIconState, isValidIconHistory, loadSavedState } from './core/storage/validation';
 import { initialProject } from './features/screenshots/initialProject';
 import { useProjectSave } from './features/screenshots/useProjectSave';
-import { Canvas, StaticCanvas } from 'fabric';
-import { updateCanvas } from './utils/canvasManager';
+import { Canvas } from 'fabric';
+import { buildScreenshotZip, EXPORT_PRESETS } from './features/screenshots/export';
 import { downloadZip } from './utils/downloadZip';
 import { Info, Search } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
@@ -31,14 +31,6 @@ const PrivacyToolWorkspace = lazy(async () => ({
 }));
 
 const appMsg = getMessages().app;
-
-const EXPORT_PRESETS = [
-  { id: 'ios-6.9', name: appMsg.exportPresets.ios69, width: 1290, height: 2796, folder: 'ios/iphone_6.9' },
-  { id: 'ios-6.5', name: appMsg.exportPresets.ios65, width: 1242, height: 2688, folder: 'ios/iphone_6.5' },
-  { id: 'ios-5.5', name: appMsg.exportPresets.ios55, width: 1242, height: 2208, folder: 'ios/iphone_5.5' },
-  { id: 'ios-ipad', name: appMsg.exportPresets.iosIpad, width: 2048, height: 2732, folder: 'ios/ipad_12.9' },
-  { id: 'android-phone', name: appMsg.exportPresets.androidPhone, width: 1242, height: 2208, folder: 'android/phone' },
-];
 
 // 导出失败时，优先展示具体的失败原因 (若能识别为常见场景则给出人话提示)，
 // 只有在完全无法判断原因时才回退到"查看控制台日志"的兜底文案。
@@ -942,89 +934,21 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
   const runZipExport = async () => {
     const selectedPresets = EXPORT_PRESETS.filter(p => exportSizes[p.id]);
     if (selectedPresets.length === 0) {
-      showToast('请至少勾选一个导出尺寸规格！');
+      showToast(appMsg.toasts.selectAtLeastOneSize);
       return;
     }
 
     setShowExportModal(false);
     setIsExporting(true);
-    setExportProgress('准备画布环境...');
+    setExportProgress(appMsg.modals.preparingCanvas);
 
-    let exportCanvas: StaticCanvas | null = null;
     try {
-      const { default: JSZip } = await import('jszip');
-      const zip = new JSZip();
-
-      // 创建离线静态 canvas 元素 (StaticCanvas 无需绑定 mouse/touch 交互层，导出重采样更快)
-      const exportEl = document.createElement('canvas');
-      exportCanvas = new StaticCanvas(exportEl, { renderOnAddRemove: false });
-
-      for (const preset of selectedPresets) {
-        // 重置物理像素大小以重采样
-        exportCanvas.setDimensions({ width: preset.width, height: preset.height });
-
-        for (let i = 0; i < pages.length; i++) {
-          const page = pages[i];
-          setExportProgress(`正在渲染 [${preset.name}] 第 ${i + 1}/${pages.length} 页...`);
-
-          await updateCanvas(
-            exportCanvas,
-            {
-              bgType: page.bgType || 'solid',
-              bgColor: page.bgColor,
-              bgGradient: page.bgGradient,
-              bgImageSrc: page.bgImageSrc,
-              bgImageScale: page.bgImageScale ?? 1,
-              bgBlur: page.bgBlur !== undefined ? page.bgBlur : 0,
-              showFrostedGlass: !!page.showFrostedGlass,
-              devices: page.devices || [],
-              titleText: page.title,
-              subtitleText: page.subtitle,
-              titleFontSize: page.titleFontSize || 92,
-              subtitleFontSize: page.subtitleFontSize || 44,
-              titleFontFamily: page.titleFontFamily || 'Playfair Display',
-              subtitleFontFamily: page.subtitleFontFamily || 'Geist',
-              textAlign: page.textAlign || 'center',
-              customTextColor: page.customTextColor,
-              textOnTop: page.textOnTop !== false,
-              layout: page.layout || 'text-top',
-              showGlassReflection: page.showGlassReflection !== false,
-              showStatusBar: page.showStatusBar !== false,
-              shadowPreset: page.shadowPreset || 'premium',
-              titleOffsetX: page.titleOffsetX || 0,
-              titleOffsetY: page.titleOffsetY || 0,
-              titleAngle: page.titleAngle || 0,
-              subtitleOffsetX: page.subtitleOffsetX || 0,
-              subtitleOffsetY: page.subtitleOffsetY || 0,
-              subtitleAngle: page.subtitleAngle || 0,
-            },
-            i,
-            true
-          );
-
-          // 导出 PNG：直接写入 base64 到 JSZip，省去 6 次大尺寸 PNG 重复编码/解码与 Blob 分配
-          const dataUrl = exportCanvas.getElement().toDataURL('image/png');
-          zip.file(`${preset.folder}/page_${i + 1}.png`, dataUrl.split(',')[1], { base64: true });
-        }
-      }
-
-      setExportProgress('正在生成压缩包，请稍候...');
-      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-
-      // 下载
-      const downloadUrl = URL.createObjectURL(zipBlob);
-      const downloadLink = document.createElement('a');
-      downloadLink.href = downloadUrl;
-      downloadLink.download = 'mockup_app_screenshots.zip';
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      document.body.removeChild(downloadLink);
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+      const zipBlob = await buildScreenshotZip(pages, selectedPresets, setExportProgress);
+      downloadZip(zipBlob, 'mockup_app_screenshots.zip');
     } catch (error) {
       console.error('Error generating mockup ZIP export:', error);
       showToast(describeExportError(error));
     } finally {
-      exportCanvas?.dispose();
       setIsExporting(false);
       setExportProgress('');
     }

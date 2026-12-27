@@ -49,6 +49,11 @@ export const zhCN = {
       presetDefaultName: '自定义风格预设 {n}',
       iconSchemeDefaultName: '方案 {n}',
     },
+    exportAssets: {
+      background: '第 {page} 页的背景无法渲染，请检查背景设置后重试。',
+      frame: '第 {page} 页的第 {device} 台设备边框无法加载，请更换机型或重新加载。',
+      screenshot: '第 {page} 页的第 {device} 台设备截图无法加载，请重新上传。',
+    },
     exportPresets: {
       ios69: '苹果 6.9 英寸旗舰屏 (1290×2796)',
       ios65: '苹果 6.5 英寸全面屏 (1242×2688)',
