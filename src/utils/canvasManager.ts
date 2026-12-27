@@ -448,14 +448,26 @@ const isValidCssColor = (color: string | undefined): boolean => {
 const safeColor = (color: string | undefined, fallback: string = '#f5f5f4'): string =>
   isValidCssColor(color) ? color!.trim() : fallback;
 
+export class CanvasAssetError extends Error {
+  readonly asset: 'background' | 'frame' | 'screenshot';
+  readonly deviceIndex?: number;
+
+  constructor(asset: CanvasAssetError['asset'], cause: unknown, deviceIndex?: number) {
+    super(`Failed to render ${asset}`, { cause });
+    this.asset = asset;
+    this.deviceIndex = deviceIndex;
+  }
+}
+
 export const updateCanvas = async (
   canvas: StaticCanvas,
   state: CanvasState,
   pageIndex: number = 0,
-  skipConcurrencyGuard: boolean = false
+  mode: 'preview' | 'export' = 'preview'
 ) => {
-  const currentGen = skipConcurrencyGuard ? renderGeneration : ++renderGeneration;
-  const isStale = () => !skipConcurrencyGuard && currentGen !== renderGeneration;
+  const exporting = mode === 'export';
+  const currentGen = exporting ? renderGeneration : ++renderGeneration;
+  const isStale = () => !exporting && currentGen !== renderGeneration;
 
   // 获取当前实际画布分辨率以进行动态比率缩放 (基准物理高度为 2208)
   const canvasWidth = canvas.getWidth();
@@ -471,6 +483,7 @@ export const updateCanvas = async (
     try {
       loadedBgImg = await FabricImage.fromURL(state.bgImageSrc);
     } catch (error) {
+      if (exporting) throw new CanvasAssetError('background', error);
       console.error('Failed to load background image', error);
     }
   }
@@ -515,6 +528,7 @@ export const updateCanvas = async (
       }
       objects.push(bgImg);
     } catch (error) {
+      if (exporting) throw new CanvasAssetError('background', error);
       console.error('Failed to load panoramic background', error);
       objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
@@ -558,6 +572,7 @@ export const updateCanvas = async (
       }
       objects.push(bgImg);
     } catch (error) {
+      if (exporting) throw new CanvasAssetError('background', error);
       console.error('Failed to load template background image', error);
       objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
@@ -590,6 +605,7 @@ export const updateCanvas = async (
       gradientBackground.set({ fill: linearGrad });
       objects.push(gradientBackground);
     } catch (error) {
+      if (exporting) throw new CanvasAssetError('background', error);
       console.error('Failed to render gradient background', error);
       objects.push(solidBackground(canvasWidth, canvasHeight, cleanBgColor));
     }
@@ -687,7 +703,7 @@ export const updateCanvas = async (
 
   // 6. 多设备迭代渲染逻辑 (支持设备混搭与三维偏角计算)
   if (state.devices && state.devices.length > 0) {
-    for (const devInst of state.devices) {
+    for (const [deviceIndex, devInst] of state.devices.entries()) {
       const dev = DEVICE_DB[devInst.deviceModel] || DEVICE_DB.iphone_16_pro;
       
       // 动态比率缩放的宽、高、圆角半径
@@ -864,6 +880,7 @@ export const updateCanvas = async (
 
               groupParts.push(croppedImg);
             } catch (error) {
+              if (exporting) throw new CanvasAssetError('screenshot', error, deviceIndex);
               console.error('Failed to load screenshot image in Fabric.js', error);
             }
           } else {
@@ -900,6 +917,8 @@ export const updateCanvas = async (
           });
           groupParts.push(frameImg);
         } catch (error) {
+          if (error instanceof CanvasAssetError) throw error;
+          if (exporting) throw new CanvasAssetError('frame', error, deviceIndex);
           console.error('Failed to load real device frame image', error);
         }
       } else {
@@ -997,6 +1016,7 @@ export const updateCanvas = async (
           croppedImg.clipPath = clipPath;
           groupParts.push(croppedImg);
         } catch (error) {
+          if (exporting) throw new CanvasAssetError('screenshot', error, deviceIndex);
           console.error('Failed to load screenshot image in Fabric.js', error);
         }
       }
@@ -1114,7 +1134,7 @@ export const updateCanvas = async (
     if (subtitleObj) canvas.bringObjectToFront(subtitleObj);
   }
 
-  if (skipConcurrencyGuard) {
+  if (exporting) {
     canvas.renderAll();
   } else {
     canvas.requestRenderAll();

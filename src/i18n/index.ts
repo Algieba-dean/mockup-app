@@ -29,6 +29,7 @@ export const zhCN = {
       exportZip: '导出压缩包',
       exportZipTitle: '导出多尺寸压缩包',
       saving: '正在保存…',
+      saveConflict: '其他标签页已更新，未保存。请先导出再刷新',
       saveFailed: '保存失败，请先导出，暂勿刷新',
       savedJustNow: '刚刚',
       savedSecondsAgo: '{n} 秒前',
@@ -48,6 +49,11 @@ export const zhCN = {
       presetDefaultName: '自定义风格预设 {n}',
       iconSchemeDefaultName: '方案 {n}',
     },
+    exportAssets: {
+      background: '第 {page} 页的背景无法渲染，请检查背景设置后重试。',
+      frame: '第 {page} 页的第 {device} 台设备边框无法加载，请更换机型或重新加载。',
+      screenshot: '第 {page} 页的第 {device} 台设备截图无法加载，请重新上传。',
+    },
     exportPresets: {
       ios69: '苹果 6.9 英寸旗舰屏 (1290×2796)',
       ios65: '苹果 6.5 英寸全面屏 (1242×2688)',
@@ -62,6 +68,8 @@ export const zhCN = {
       tablet: '平板 4:3 (2048×2732)',
     },
     toasts: {
+      iconDraftFailed: '图标草稿保存失败，请先导出，暂勿刷新',
+      iconHistoryFailed: '图标历史保存失败，原有历史未更改',
       savedToHistory: '已保存到历史',
       selectAtLeastOnePlatform: '请至少勾选一个平台！',
       uploadIconFirst: '请先上传图标原图',
@@ -287,6 +295,7 @@ export const zhCN = {
     confirmDeleteScheme: '确认永久删除此历史方案「{name}」吗？',
   },
   compliance: {
+    saveFailed: '合规草稿保存失败，请先导出，暂勿刷新',
     intro: '先勾选你需要生成的合规文档，再填写下方唯一的问卷——所有输出共享同一份数据，只需填写一次。',
     rows: {
       privacyTitle: '隐私政策',
