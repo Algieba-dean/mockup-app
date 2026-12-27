@@ -128,14 +128,10 @@ function checkStorageValidation() {
 
   const appSrc = read('src/App.tsx');
   assert(!/const\s+iconInitialState\s*=\s*loadSavedState\(/.test(appSrc), 'storage.lazyIconState', 'iconInitialState must use lazy useState(() => ...)');
-  assert(!/useHistory<[^>]+>\(\s*hydratePagesFromStorage\(loadSavedState\(/.test(appSrc), 'storage.lazyPagesState', 'pages must be loaded via lazy useState(() => ...)');
-
-  const startIdx = appSrc.indexOf('function isPlainObject(');
-  const endIdx = appSrc.indexOf('interface HelpEntry {');
-  assert(startIdx !== -1 && endIdx !== -1, 'storage.appValidatorsSlice', 'Could not locate isValidPages/isValidIconHistory in src/App.tsx');
-  if (startIdx !== -1 && endIdx !== -1) {
+  assert(appSrc.includes('useState(() => initialProject(storage))'), 'storage.lazyPagesState', 'Load pages lazily');
+  {
     const appMod = { exports: {} };
-    new Function('exports', 'module', transpileCjs(appSrc.slice(startIdx, endIdx) + '\nexport { isValidPages, isValidIconHistory };'))(
+    new Function('exports', 'module', transpileCjs(read('src/core/storage/validation.ts')))(
       appMod.exports,
       appMod
     );

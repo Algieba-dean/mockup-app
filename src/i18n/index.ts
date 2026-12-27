@@ -29,6 +29,7 @@ export const zhCN = {
       exportZip: '导出压缩包',
       exportZipTitle: '导出多尺寸压缩包',
       saving: '正在保存…',
+      saveConflict: '其他标签页已更新，未保存。请先导出再刷新',
       saveFailed: '保存失败，请先导出，暂勿刷新',
       savedJustNow: '刚刚',
       savedSecondsAgo: '{n} 秒前',

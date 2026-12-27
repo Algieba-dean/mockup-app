@@ -1,3 +1,4 @@
+import type { SaveStatus } from '../features/screenshots/useProjectSave';
 import React, { useEffect, useState } from 'react';
 import { Sun, Moon, Download, Layers, PanelLeftClose, PanelLeft, PanelRightClose, PanelRight, Undo2, Redo2, History, HelpCircle } from 'lucide-react';
 import { getMessages, formatMessage } from '../i18n';
@@ -19,7 +20,7 @@ interface AppHeaderProps {
   canUndo: boolean;
   canRedo: boolean;
   onToggleHistory?: () => void;
-  saveStatus: number | 'saving' | 'failed';
+  saveStatus: SaveStatus;
   onShowHelp?: () => void;
 }
 
@@ -104,7 +105,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         <Layers size={17} strokeWidth={1.75} style={{ color: 'var(--accent)', flexShrink: 0 }} />
         <h1>{m.brandName}</h1>
         {activeTool === 'screenshots' && (
-          saveStatus === 'failed' ? <span role="alert">{m.header.saveFailed}</span>
+          saveStatus === 'conflict' ? <span role="alert">{m.header.saveConflict}</span>
+            : saveStatus === 'failed' ? <span role="alert">{m.header.saveFailed}</span>
             : saveStatus === 'saving' ? <span role="status">{m.header.saving}</span>
             : <SaveStatusIndicator lastSavedAt={saveStatus} />
         )}
