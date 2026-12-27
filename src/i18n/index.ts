@@ -62,6 +62,8 @@ export const zhCN = {
       tablet: '平板 4:3 (2048×2732)',
     },
     toasts: {
+      iconDraftFailed: '图标草稿保存失败，请先导出，暂勿刷新',
+      iconHistoryFailed: '图标历史保存失败，原有历史未更改',
       savedToHistory: '已保存到历史',
       selectAtLeastOnePlatform: '请至少勾选一个平台！',
       uploadIconFirst: '请先上传图标原图',
@@ -287,6 +289,7 @@ export const zhCN = {
     confirmDeleteScheme: '确认永久删除此历史方案「{name}」吗？',
   },
   compliance: {
+    saveFailed: '合规草稿保存失败，请先导出，暂勿刷新',
     intro: '先勾选你需要生成的合规文档，再填写下方唯一的问卷——所有输出共享同一份数据，只需填写一次。',
     rows: {
       privacyTitle: '隐私政策',

@@ -1,3 +1,5 @@
+import type { IconStorage } from './features/icons/iconStore';
+import { downloadZip } from './utils/downloadZip';
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { type ProjectStorage, saveProject } from './utils/projectStore';
 import { Canvas, StaticCanvas } from 'fabric';
@@ -438,7 +440,7 @@ function initialProject(storage: ProjectStorage | null) {
   };
 }
 
-function App({ storage }: { storage: ProjectStorage | null }) {
+function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconStorage | null }) {
   const [project] = useState(() => initialProject(storage));
   // App Routing & Theme State
   const [activeTool, setActiveTool] = useState<string>('screenshots');
@@ -521,7 +523,7 @@ function App({ storage }: { storage: ProjectStorage | null }) {
 
   // Icon Generator state
   const [iconInitialState] = useState(() =>
-    sanitizeIconState(loadSavedState<unknown>('mockup_app_icon_state', DEFAULT_ICON_STATE))
+    sanitizeIconState(icons?.draft ?? loadSavedState<unknown>('mockup_app_icon_state', DEFAULT_ICON_STATE))
   );
   const [iconSourceDataUrl, setIconSourceDataUrl] = useState<string | null>(iconInitialState.sourceDataUrl);
   const [iconOriginalWidth, setIconOriginalWidth] = useState<number | null>(iconInitialState.originalWidth);
@@ -573,7 +575,9 @@ function App({ storage }: { storage: ProjectStorage | null }) {
 
   // Icon history (named snapshots), independent of the current working state
   const [iconHistory, setIconHistory] = useState<IconHistoryEntry[]>(
-    () => loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history', [], isValidIconHistory)
+    () => icons?.history === undefined
+      ? loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history', [], isValidIconHistory)
+      : isValidIconHistory(icons.history) ? icons.history : []
   );
   const [showIconHistoryDrawer, setShowIconHistoryDrawer] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
@@ -582,11 +586,24 @@ function App({ storage }: { storage: ProjectStorage | null }) {
   const [showIconHistoryNameInput, setShowIconHistoryNameInput] = useState<boolean>(false);
   const [iconHistoryNameValue, setIconHistoryNameValue] = useState('');
 
-  useEffect(() => {
-    try { localStorage.setItem('mockup_app_icon_history', JSON.stringify(iconHistory)); } catch { /* quota exceeded */ }
-  }, [iconHistory]);
+  const historyQueue = useRef(Promise.resolve(iconHistory));
+  const changeIconHistory = (change: (items: IconHistoryEntry[]) => IconHistoryEntry[], success?: string) => {
+    historyQueue.current = historyQueue.current.then(async (previous) => {
+      const next = change(previous);
+      try {
+        if (!icons) throw new Error('Icon storage unavailable');
+        await icons.save('history', next);
+        setIconHistory(next);
+        if (success) showToast(success);
+        return next;
+      } catch {
+        showToast(appMsg.toasts.iconHistoryFailed);
+        return previous;
+      }
+    });
+  };
 
-  const handleSaveIconHistory = useCallback((name: string) => {
+  const handleSaveIconHistory = (name: string) => {
     if (!iconSourceDataUrl) return;
     const thumbnail = iconCanvasRef.current?.toDataURL('image/png') || iconSourceDataUrl;
     const entry: IconHistoryEntry = {
@@ -622,15 +639,8 @@ function App({ storage }: { storage: ProjectStorage | null }) {
         contentScaleAndroid: iconContentScaleAndroid,
       },
     };
-    setIconHistory((prev) => [entry, ...prev]);
-    showToast('已保存到历史');
-  }, [
-    iconSourceDataUrl, iconOriginalWidth, iconOriginalHeight, iconPadding, iconPaddingY, iconBgColor, iconHasAlpha,
-    iconForegroundScale, iconOffsetX, iconOffsetY, iconContentScale, iconBgMode, iconBgGradient,
-    iconPaddingIos, iconPaddingYIos, iconOffsetXIos, iconOffsetYIos, iconContentScaleIos,
-    iconPaddingAndroid, iconPaddingYAndroid, iconOffsetXAndroid, iconOffsetYAndroid, iconContentScaleAndroid,
-    iconHistory.length
-  ]);
+    changeIconHistory((prev) => [entry, ...prev], appMsg.toasts.savedToHistory);
+  };
 
   const handleRestoreIconHistory = useCallback((id: string) => {
     const entry = iconHistory.find((h) => h.id === id);
@@ -661,13 +671,13 @@ function App({ storage }: { storage: ProjectStorage | null }) {
     setShowIconHistoryDrawer(false);
   }, [iconHistory]);
 
-  const handleRenameIconHistory = useCallback((id: string, name: string) => {
-    setIconHistory((prev) => prev.map((h) => (h.id === id ? { ...h, name } : h)));
-  }, []);
+  const handleRenameIconHistory = (id: string, name: string) => {
+    changeIconHistory((prev) => prev.map((h) => (h.id === id ? { ...h, name } : h)));
+  };
 
-  const handleDeleteIconHistory = useCallback((id: string) => {
-    setIconHistory((prev) => prev.filter((h) => h.id !== id));
-  }, []);
+  const handleDeleteIconHistory = (id: string) => {
+    changeIconHistory((prev) => prev.filter((h) => h.id !== id));
+  };
 
   const iconWarning = useMemo(() => (
     iconSourceDataUrl && iconOriginalWidth && iconOriginalHeight &&
@@ -697,36 +707,45 @@ function App({ storage }: { storage: ProjectStorage | null }) {
     reader.readAsDataURL(file);
   }, []);
 
-  // Persist icon generator state
-  useEffect(() => {
-    try {
-      localStorage.setItem('mockup_app_icon_state', JSON.stringify({
-        sourceDataUrl: iconSourceDataUrl,
-        originalWidth: iconOriginalWidth,
-        originalHeight: iconOriginalHeight,
-        paddingIos: iconPaddingIos,
-        paddingYIos: iconPaddingYIos,
-        offsetXIos: iconOffsetXIos,
-        offsetYIos: iconOffsetYIos,
-        contentScaleIos: iconContentScaleIos,
-        paddingAndroid: iconPaddingAndroid,
-        paddingYAndroid: iconPaddingYAndroid,
-        offsetXAndroid: iconOffsetXAndroid,
-        offsetYAndroid: iconOffsetYAndroid,
-        contentScaleAndroid: iconContentScaleAndroid,
-        bgColor: iconBgColor,
-        hasAlpha: iconHasAlpha,
-        foregroundScale: iconForegroundScale,
-        bgMode: iconBgMode,
-        bgGradient: iconBgGradient,
-      }));
-    } catch { /* quota exceeded */ }
-  }, [
+  const iconDraft = useMemo(() => ({
+    sourceDataUrl: iconSourceDataUrl,
+    originalWidth: iconOriginalWidth,
+    originalHeight: iconOriginalHeight,
+    paddingIos: iconPaddingIos,
+    paddingYIos: iconPaddingYIos,
+    offsetXIos: iconOffsetXIos,
+    offsetYIos: iconOffsetYIos,
+    contentScaleIos: iconContentScaleIos,
+    paddingAndroid: iconPaddingAndroid,
+    paddingYAndroid: iconPaddingYAndroid,
+    offsetXAndroid: iconOffsetXAndroid,
+    offsetYAndroid: iconOffsetYAndroid,
+    contentScaleAndroid: iconContentScaleAndroid,
+    bgColor: iconBgColor,
+    hasAlpha: iconHasAlpha,
+    foregroundScale: iconForegroundScale,
+    bgMode: iconBgMode,
+    bgGradient: iconBgGradient,
+  }), [
     iconSourceDataUrl, iconOriginalWidth, iconOriginalHeight,
     iconPaddingIos, iconPaddingYIos, iconOffsetXIos, iconOffsetYIos, iconContentScaleIos,
     iconPaddingAndroid, iconPaddingYAndroid, iconOffsetXAndroid, iconOffsetYAndroid, iconContentScaleAndroid,
     iconBgColor, iconHasAlpha, iconForegroundScale, iconBgMode, iconBgGradient
   ]);
+  const previousDraft = useRef(iconDraft);
+  const [iconSaveFailed, setIconSaveFailed] = useState(false);
+  useEffect(() => {
+    if (previousDraft.current === iconDraft) return;
+    previousDraft.current = iconDraft;
+    if (!icons) {
+      setIconSaveFailed(true);
+      return;
+    }
+    icons.save('draft', iconDraft).then(
+      () => setIconSaveFailed(false),
+      () => setIconSaveFailed(true),
+    );
+  }, [icons, iconDraft]);
 
   // Debounced icon canvas render
   const iconDrawTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -855,14 +874,7 @@ function App({ storage }: { storage: ProjectStorage | null }) {
       setExportProgress('正在生成压缩包，请稍候...');
       const zipBlob = await zip.generateAsync({ type: 'blob' });
 
-      const downloadUrl = URL.createObjectURL(zipBlob);
-      const downloadLink = document.createElement('a');
-      downloadLink.href = downloadUrl;
-      downloadLink.download = 'mockup_app_icons.zip';
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      document.body.removeChild(downloadLink);
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+      downloadZip(zipBlob, 'mockup_app_icons.zip');
       setIconExportDone(true);
     } catch (error) {
       console.error('Error generating icon ZIP export:', error);
@@ -1863,6 +1875,7 @@ function App({ storage }: { storage: ProjectStorage | null }) {
       />
 
       {/* 主工作区 */}
+      {activeTool === 'icons' && iconSaveFailed && <div role="alert">{appMsg.toasts.iconDraftFailed}</div>}
       <div className={`app-main ${activeTool === 'privacy' ? 'full-bleed' : leftSidebarCollapsed && rightSidebarCollapsed ? 'both-collapsed' : leftSidebarCollapsed ? 'left-collapsed' : rightSidebarCollapsed ? 'right-collapsed' : ''}`}>
         {activeTool === 'privacy' && (
           <main className="privacy-tool-container">

@@ -282,6 +282,16 @@ function CustomServiceEditor({ services, onChange }: { services: CustomService[]
 // Main workspace
 // ============================================================================
 
+function persist<T>(key: string, value: T, notify: (message: string) => void) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    notify(m.saveFailed);
+    return false;
+  }
+}
+
 type ComplianceStep = 'select' | 'form' | 'preview';
 
 export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string) => void }) {
@@ -290,45 +300,37 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
   const [state, setState] = useState<ToolkitState>(loadToolkitState);
   const [step, setStep] = useState<ComplianceStep>('select');
 
+  const toast = useRef(onToast);
+  toast.current = onToast;
   const latestDraftRef = useRef(draft);
   latestDraftRef.current = draft;
   const lastSavedDraftRef = useRef(draft);
-  const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (draft === lastSavedDraftRef.current) return;
-    clearTimeout(draftSaveTimerRef.current);
-    draftSaveTimerRef.current = setTimeout(() => {
-      try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(draft)); } catch {}
-      lastSavedDraftRef.current = draft;
+    const timer = setTimeout(() => {
+      if (persist(MASTER_STORAGE_KEY, draft, toast.current)) lastSavedDraftRef.current = draft;
     }, 300);
-    return () => clearTimeout(draftSaveTimerRef.current);
+    return () => clearTimeout(timer);
   }, [draft]);
 
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
   const lastSavedStateRef = useRef(state);
-  const toolkitSaveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (state === lastSavedStateRef.current) return;
-    clearTimeout(toolkitSaveTimerRef.current);
-    toolkitSaveTimerRef.current = setTimeout(() => {
-      try { localStorage.setItem(TOOLKIT_STORAGE_KEY, JSON.stringify(state)); } catch {}
-      lastSavedStateRef.current = state;
+    const timer = setTimeout(() => {
+      if (persist(TOOLKIT_STORAGE_KEY, state, toast.current)) lastSavedStateRef.current = state;
     }, 300);
-    return () => clearTimeout(toolkitSaveTimerRef.current);
+    return () => clearTimeout(timer);
   }, [state]);
 
   useEffect(() => {
     return () => {
       if (latestDraftRef.current !== lastSavedDraftRef.current) {
-        clearTimeout(draftSaveTimerRef.current);
-        try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(latestDraftRef.current)); } catch {}
-        lastSavedDraftRef.current = latestDraftRef.current;
+        if (persist(MASTER_STORAGE_KEY, latestDraftRef.current, toast.current)) lastSavedDraftRef.current = latestDraftRef.current;
       }
       if (latestStateRef.current !== lastSavedStateRef.current) {
-        clearTimeout(toolkitSaveTimerRef.current);
-        try { localStorage.setItem(TOOLKIT_STORAGE_KEY, JSON.stringify(latestStateRef.current)); } catch {}
-        lastSavedStateRef.current = latestStateRef.current;
+        if (persist(TOOLKIT_STORAGE_KEY, latestStateRef.current, toast.current)) lastSavedStateRef.current = latestStateRef.current;
       }
     };
   }, []);

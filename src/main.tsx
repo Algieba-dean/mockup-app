@@ -11,12 +11,13 @@ import '@fontsource-variable/lora/wght.css'
 import '@fontsource-variable/lora/wght-italic.css'
 import './index.css'
 import { openProject } from './utils/projectStore'
+import { openIcons } from './features/icons/iconStore'
 import App from './App.tsx'
 
-openProject().catch(() => null).then(storage => {
+Promise.all([openProject().catch(() => null), openIcons().catch(() => null)]).then(([storage, icons]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App storage={storage} />
+      <App storage={storage} icons={icons} />
     </StrictMode>,
   )
 })
