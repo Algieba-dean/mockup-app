@@ -265,7 +265,7 @@ export const zhCN = {
     platformSwitchAria: '平台预览切换',
     iosPlatform: '苹果平台',
     androidPlatform: '安卓平台',
-    iconSizeWarning: '建议原图 ≥1024×1024 正方形，当前 {w}×{h}（已自动居中裁剪为正方形预览）。',
+    iconSizeWarning: '建议原图 ≥1024×1024 正方形，当前 {w}×{h}（保留原图，可缩放和拖动）。',
     reupload: '重新上传',
     iconCanvasAria: '图标编辑器预览画布。支持拖拽平移、滚轮缩放、方向键微调',
     androidMaskShapesAria: '安卓厂商遮罩形状预览',

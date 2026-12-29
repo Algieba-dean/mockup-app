@@ -1,3 +1,4 @@
+import { scope } from '../../core/storage/scope';
 import type { MockupPage } from './model';
 import { getMessages } from '../../i18n';
 import { type ProjectStorage, restoreProject } from '../../core/storage/projectStore';
@@ -82,7 +83,7 @@ export function initialProject(storage: ProjectStorage | null) {
     }
     return { storage: null, pages: DEFAULT_PAGES, screenshots: [] };
   }
-  const screenshots = loadSavedState('mockup_app_screenshots', [], isStringArray);
-  const pages = loadSavedState('mockup_app_pages', DEFAULT_PAGES, isValidPages);
+  const screenshots = loadSavedState('mockup_app_screenshots' + scope, [], isStringArray);
+  const pages = loadSavedState('mockup_app_pages' + scope, DEFAULT_PAGES, isValidPages);
   return { storage, pages: hydratePagesFromStorage(pages, screenshots), screenshots };
 }

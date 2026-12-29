@@ -310,7 +310,7 @@ export function buildPrivacyPolicySections(draft: PrivacyDraft): DocSection[] {
       `在您使用本服务的过程中，为了实现核心业务功能或与您取得联系，我们可能会请求您提供或自动收集特定类型的个人身份识别信息。此类信息包括但不限于：`
     );
     dataParas.push(selectedDataLabels.map((l) => `• ${l}`).join('\n'));
-  } else {
+  } else if (!draft.customDataTypes.trim()) {
     dataParas.push('除维持本服务基础运行所严格必需的技术参数外，我们不会主动收集您的个人身份识别信息。');
   }
   if (draft.customDataTypes.trim()) {
@@ -318,7 +318,7 @@ export function buildPrivacyPolicySections(draft: PrivacyDraft): DocSection[] {
   }
   sections.push({ heading: '我们收集的信息', paragraphs: dataParas });
 
-  sections.push({
+  if (draft.dataTypes.includes('usage_data')) sections.push({
     heading: '日志与诊断数据',
     paragraphs: [
       `当您使用本服务时，若应用发生运行故障或异常崩溃，我们会通过系统组件或第三方诊断工具在您的设备上收集日志数据。该日志数据可能包含您的设备网络协议地址、设备型号名称、操作系统版本、应用运行配置、使用本服务的日期与时间戳以及其他性能诊断统计信息。`,

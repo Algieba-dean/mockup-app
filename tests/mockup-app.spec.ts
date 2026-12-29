@@ -92,6 +92,8 @@ test.describe('MockupApp E2E Tests', () => {
 
   test('should trigger multi-size export modal and generate ZIP download', async ({ page }) => {
     // 1. Trigger export config modal
+    await page.locator(".viewport input[type=file][multiple]").first().setInputFiles("example/03_add_item.png");
+    await expect(page.locator(".asset-dock img")).toHaveCount(1);
     const exportBtn = page.locator('button:has-text("导出压缩包")');
     await exportBtn.click();
 

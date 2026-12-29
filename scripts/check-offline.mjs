@@ -26,6 +26,10 @@ try {
       (await document.fonts.load(`16px "${family}"`, 'Hello')).length > 0, font), font)
   }
 
+  await page.getByRole('button', { name: '项目工作台', exact: true }).click()
+  await page.getByText('保存并关闭').click()
+  await page.locator('.viewport input[type=file][multiple]').setInputFiles('example/03_add_item.png')
+  await page.waitForSelector('.asset-dock img')
   await page.getByText('导出压缩包', { exact: true }).click()
   const pending = page.waitForEvent('download')
   await page.getByText('开始生成并打包', { exact: true }).click()

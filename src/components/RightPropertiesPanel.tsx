@@ -201,6 +201,7 @@ interface RightPropertiesPanelProps {
   iconHasAlpha?: boolean;
   iconForegroundScale?: number;
   setIconForegroundScale?: (v: number) => void;
+  iconLimit?:number;
   iconContentScale?: number;
   setIconContentScale?: (v: number) => void;
   iconBgMode?: 'solid' | 'gradient';
@@ -275,7 +276,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
   iconHasAlpha = false,
   iconForegroundScale = 0.8,
   setIconForegroundScale,
-  iconContentScale = 1,
+  iconLimit=2, iconContentScale = 1,
   setIconContentScale,
   iconBgMode = 'solid',
   setIconBgMode,
@@ -1074,7 +1075,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                 value={Math.round(iconContentScale * 100)}
                 displayValue={`${Math.round(iconContentScale * 100)}%`}
                 min={50}
-                max={200}
+                max={Math.ceil(iconLimit*100)}
                 onChange={(v) => setIconContentScale?.(v / 100)}
                 onReset={() => setIconContentScale?.(1)}
               />
@@ -1168,8 +1169,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                 </div>
               )}
 
-              {iconHasAlpha && (
-                <SliderField
+              <SliderField
                   id="icon-fg-scale"
                   label={m.androidFgScale}
                   value={Math.round(iconForegroundScale * 100)}
@@ -1179,7 +1179,6 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                   onChange={(v) => setIconForegroundScale?.(v / 100)}
                   onReset={() => setIconForegroundScale?.(0.8)}
                 />
-              )}
             </div>
           </>
         ) : (

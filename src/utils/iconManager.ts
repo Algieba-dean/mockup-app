@@ -192,11 +192,14 @@ export const renderIconFrame = (ctx: CanvasRenderingContext2D, config: IconRende
   const boxWidth = size - insetX * 2;
   const boxHeight = size - insetY * 2;
   const baseDrawSize = Math.min(boxWidth, boxHeight);
-  const clampedScale = Math.min(Math.max(contentScale, 0.5), 2.0);
+  const clampedScale = Math.min(Math.max(contentScale, 0.5), Math.max(2, image.width / image.height, image.height / image.width));
   const drawSize = baseDrawSize * clampedScale;
   const dx = insetX + (boxWidth - drawSize) / 2 + offsetX * size;
   const dy = insetY + (boxHeight - drawSize) / 2 + offsetY * size;
-  ctx.drawImage(image, dx, dy, drawSize, drawSize);
+  const ratio = drawSize / Math.max(image.width, image.height);
+  const w = image.width * ratio;
+  const h = image.height * ratio;
+  ctx.drawImage(image, dx + (drawSize - w) / 2, dy + (drawSize - h) / 2, w, h);
 };
 
 // Upper bound for the persisted/master source resolution. All export sizes
@@ -400,9 +403,19 @@ export const buildIconZip = async (
     iosFolder.file('Contents.json', JSON.stringify(buildIOSContentsJson(renderedIcons), null, 2));
   }
 
+  zip.file('README.md', [
+    '# 图标接入',
+    platforms.ios && 'iOS • 将 ios/AppIcon.appiconset 替换到 Xcode 的 Assets.xcassets 内。Flutter 与 React Native 的 iOS 工程通常位于 ios/Runner 和 ios/应用名。',
+    platforms.android && 'Android • 仅复制 android 下所有 mipmap-* 目录至 app/src/main/res，合并前备份并清理同名旧资源。Manifest 中使用 android:icon="@mipmap/ic_launcher"，如有 roundIcon 也可指向此资源。Flutter 与 React Native 从 android/app/src/main/res 接入。play_store_512.png 单独上传商店。',
+    '重新构建并在设备上检查裁切和背景。'
+  ].filter(Boolean).join('\n\n'));
   if (platforms.android) {
     const androidFolder = zip.folder('android')!;
 
+    androidFolder.file('mipmap-anydpi-v26/ic_launcher.xml', `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@mipmap/ic_launcher_background"/>
+  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>`);
     for (const density of ANDROID_LEGACY_DENSITIES) {
       onProgress?.(`正在渲染 Android mipmap-${density.name} (${density.px}px)...`);
       const blob = await renderToBlob(density.px, {

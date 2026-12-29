@@ -1,3 +1,4 @@
+import { scope } from './scope';
 import type { MockupPage } from '../../features/screenshots/model';
 
 export interface ProjectStorage {
@@ -8,9 +9,9 @@ export interface ProjectStorage {
   project?: { pages: unknown; screenshots: unknown };
 }
 
-export function openProject(): Promise<ProjectStorage> {
+export function openProject(suffix = scope): Promise<ProjectStorage> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('mockup-app', 2);
+    const request = indexedDB.open('mockup-app' + suffix, 2);
     request.onupgradeneeded = event => {
       if (event.oldVersion === 0) request.result.createObjectStore('project');
       request.result.createObjectStore('assets');
@@ -53,6 +54,7 @@ export function openProject(): Promise<ProjectStorage> {
 function mapImages(pages: MockupPage[], transform: (src: string) => string) {
   return pages.map(page => ({
     ...page,
+    badge:page.badge && transform(page.badge),
     bgImageSrc: page.bgImageSrc && transform(page.bgImageSrc),
     devices: page.devices.map(device => ({
       ...device,

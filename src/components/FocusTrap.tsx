@@ -7,13 +7,20 @@ interface FocusTrapProps {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function visibleControls(el: HTMLElement) {
+  return Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(node =>
+    node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]') &&
+    node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible'
+  );
+}
+
 export const FocusTrap: React.FC<FocusTrapProps> = ({ children, onEscape }) => {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const first = el.querySelector<HTMLElement>(FOCUSABLE);
+    const first = visibleControls(el)[0];
     first?.focus();
 
     // Native undo can target a previously edited field behind the dialog.
@@ -33,7 +40,7 @@ export const FocusTrap: React.FC<FocusTrapProps> = ({ children, onEscape }) => {
     if (e.key !== 'Tab') return;
     const el = ref.current;
     if (!el) return;
-    const focusable = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const focusable = visibleControls(el);
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];

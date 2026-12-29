@@ -52,6 +52,8 @@ interface CanvasViewportProps {
   setIconOffsetX?: (v: number) => void;
   iconOffsetY?: number;
   setIconOffsetY?: (v: number) => void;
+  resetPadding?: (n:number)=>void;
+  iconLimit?:number;
   iconContentScale?: number;
   setIconContentScale?: (v: number | ((prev: number) => number)) => void;
 }
@@ -142,7 +144,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   setIconOffsetX,
   iconOffsetY = 0,
   setIconOffsetY,
-  iconContentScale = 1,
+  resetPadding, iconLimit=2, iconContentScale = 1,
   setIconContentScale,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -247,7 +249,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   };
 
   const handleIconZoomIn = () => {
-    setIconContentScale?.((prev) => Math.min(2.0, Math.round((prev + 0.1) * 100) / 100));
+    setIconContentScale?.((prev) => Math.min(iconLimit, Math.round((prev + 0.1) * 100) / 100));
   };
   const handleIconZoomOut = () => {
     setIconContentScale?.((prev) => Math.max(0.5, Math.round((prev - 0.1) * 100) / 100));
@@ -294,7 +296,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
       const dy = pointers[0].y - pointers[1].y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       const ratio = dist / initialDistanceRef.current;
-      const nextScale = Math.min(2.0, Math.max(0.5, initialScaleRef.current * ratio));
+      const nextScale = Math.min(iconLimit, Math.max(0.5, initialScaleRef.current * ratio));
       setIconContentScale?.(nextScale);
     }
   };
@@ -314,11 +316,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
       e.preventDefault();
       const zoomStep = 0.05;
       const dir = e.deltaY < 0 ? 1 : -1;
-      setIconContentScale?.((prev) => Math.min(2.0, Math.max(0.5, prev + dir * zoomStep)));
+      setIconContentScale?.((prev) => Math.min(iconLimit, Math.max(0.5, prev + dir * zoomStep)));
     };
     el.addEventListener('wheel', onIconWheel, { passive: false });
     return () => el.removeEventListener('wheel', onIconWheel);
-  }, [hasIconImage, setIconContentScale]);
+  }, [hasIconImage, setIconContentScale, iconLimit]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const nudgeAmount = 0.01;
@@ -351,6 +353,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
         position: 'relative',
       }}
     >
+      <input
+        ref={emptyStateFileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = '';
+          if (files.length === 0) return;
+          if (onFilesDrop) onFilesDrop(files);
+          else onFileDrop(files[0]);
+        }}
+      />
       {/* 1. SCREENSHOTS WORKSPACE PANEL */}
       <div
         className="viewport-canvas-wrapper"
@@ -475,20 +491,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                       拖拽图片到画布，或点击下方按钮
                     </span>
                   </div>
-                  <input
-                    ref={emptyStateFileRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      if (files.length === 0) return;
-                      if (onFilesDrop) onFilesDrop(files);
-                      else onFileDrop(files[0]);
-                    }}
-                  />
+
                   <button
                     className="ds-btn"
                     style={{
@@ -502,7 +505,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                     }}
                     onClick={() => emptyStateFileRef.current?.click()}
                   >
-                    <span>选择图片文件</span>
+                    <span style={{fontSize:"inherit"}}>选择图片文件</span>
                   </button>
                 </div>
                 );
@@ -548,20 +551,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                   拖拽图片到画布，或点击下方按钮
                 </span>
               </div>
-              <input
-                ref={emptyStateFileRef}
-                type="file"
-                accept="image/*"
-                multiple
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  e.target.value = '';
-                  if (files.length === 0) return;
-                  if (onFilesDrop) onFilesDrop(files);
-                  else onFileDrop(files[0]);
-                }}
-              />
+
               <button
                 className="ds-btn ds-btn-primary"
                 style={{
@@ -770,11 +760,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
                       </mask>
                     </defs>
                     <rect width="100" height="100" fill="rgba(0,0,0,0.5)" mask="url(#android-mask-cutout)" />
+                    <circle cx="50" cy="50" r="30.55" stroke="white" strokeDasharray="1 1" fill="none" />
                     <path d={activeAndroidMaskShape.path} fill="none" stroke="var(--border-focus)" strokeWidth="1" strokeDasharray="2,1.5" vectorEffect="non-scaling-stroke" />
                   </svg>
                 )}
               </div>
 
+              <div style={{display:'flex',gap:6}}>
+                {['完整显示','填充画布','居中','恢复原图'].map((label,i) =>
+                  <button key={label} className="ds-btn" onClick={()=>{
+                    setIconOffsetX?.(0); setIconOffsetY?.(0);
+                    if (i!==2) {
+                      const w=iconWarning?.width || 1, h=iconWarning?.height || 1;
+                      setIconContentScale?.(i===1 ? Math.max(w/h,h/w) : 1);
+                      resetPadding?.(i===3 ? .12 : 0);
+                    }
+                  }}>{label}</button>)}
+              </div>
               {iconPlatformPreview === 'android' && (
                 <div className="ds-segmented" role="tablist" aria-label={m.androidMaskShapesAria} style={{ flexShrink: 0, maxWidth: '100%' }}>
                   {ANDROID_MASK_SHAPES.map((shape) => (
@@ -860,7 +862,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
             <input
               type="range"
               min={50}
-              max={200}
+              max={Math.ceil(iconLimit*100)}
               step={1}
               value={zoomPercent}
               onChange={(e) => {
