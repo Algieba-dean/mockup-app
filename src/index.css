@@ -1188,7 +1188,7 @@ button:focus-visible {
    9. Responsive: Mobile (<768px)
    ========================================================================== */
 
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   :root {
     --sidebar-width: 280px;
     --header-height: 48px;
@@ -1284,3 +1284,50 @@ button:focus-visible {
   }
 }
 
+
+.start-hint { position:absolute; top:8px; z-index:5; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:12px; background:var(--bg-secondary) }
+.release-overlay { position:fixed; inset:0; background:var(--overlay-bg-heavy); display:grid; place-items:center; z-index:1000 }
+.desk,.preflight { font-size:13px; display:grid; gap:12px; color:var(--ink-primary) }
+.desk { width:min(720px,95vw); max-height:92dvh; overflow:auto; padding:24px; border:1px solid var(--border-primary); border-radius:18px; background:var(--bg-secondary); line-height:1.6 }
+.desk fieldset,.desk fieldset>div:not([hidden],.line,.checks) { display:grid; gap:16px; min-width:0; border:0; padding:0; margin:0 }
+.desk p { color:var(--ink-secondary);overflow-wrap:anywhere }
+.desk h2 { font-size:18px }
+.desk h3 { font-size:14px }
+.desk header,.desk .line,.preflight>div { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
+.desk header,.preflight>div { justify-content:space-between }
+.desk .checks { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px }
+.desk .checks button {justify-content:flex-start}
+.desk input:not([type=checkbox]),.desk textarea,.desk select,.preflight select { border-radius:8px; padding:8px; border:1px solid var(--border-primary); color:var(--ink-primary); background:var(--bg-primary); min-width:0; max-width:100%; font:inherit }
+.desk input[type=color] { padding:2px;vertical-align:middle }
+.desk textarea { width:100%;display:block }
+.desk .over {color:#d97706}
+.desk button { white-space:normal }
+.preflight {grid-template-columns:minmax(0,1fr)}
+[role=dialog] .ds-panel { max-height:92dvh;max-width:94vw;overflow:auto }
+@media(max-width:960px){
+  :root {--header-height:100px}
+  .app-header {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;padding:0 6px}
+  .app-nav {grid-row:2; grid-column:1/-1;justify-content:center}
+  .app-logo>svg,.app-logo>span {display:none!important}
+  .app-logo,.app-actions {gap:0}
+  .app-actions {justify-content:flex-end}
+  .app-header .ds-btn-icon-only {min-width:32px;width:32px;padding:0}
+  .app-actions .ds-btn-primary {padding:8px!important}
+  .app-actions .ds-btn-primary span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .app-main[class] {grid-template-columns:minmax(0,1fr); height:calc(100dvh - var(--header-height))}
+  .app-shell {height:100dvh;grid-template-columns:minmax(0,1fr)}
+  .sidebar.collapsed {visibility:hidden}
+  .viewport-container {grid-column:1;min-width:0}
+  .viewport-zoom-bar { max-width:96vw; overflow:auto }
+  .viewport-canvas-wrapper [aria-label][tabindex] {max-width:78vw;max-height:78vw;touch-action:none}
+  .desk { padding:16px }
+  .privacy-tool-container {padding:12px;min-width:0}
+  .compliance-actions,.compliance-bundle-row,.compliance-step-footer {flex-wrap:wrap}
+  .compliance-output-section,.compliance-form-card {padding:12px;min-width:0;overflow-wrap:anywhere}
+  .compliance-form-grid {grid-template-columns:minmax(0,1fr)}
+  .start-hint {font-size:11px}
+}
+@media(max-width:365px){
+ .app-header .ds-btn-icon-only {min-width:27px;width:27px}
+ .app-logo button {padding-inline:5px}
+}

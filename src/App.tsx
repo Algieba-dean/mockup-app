@@ -1,3 +1,8 @@
+import {flushSync} from 'react-dom';
+import { scope } from './core/storage/scope';
+import { addIcons } from './features/icons/package';
+import { preferences,savePreferences } from './features/release/preferences';
+import { Preflight } from './features/screenshots/Preflight';
 import { useCanvasPreview, type AnnotatedCanvas, type CanvasTarget } from './features/screenshots/useCanvasPreview';
 import type { IconStorage } from './features/icons/iconStore';
 import { canvasState, type MockupPage } from './features/screenshots/model';
@@ -20,12 +25,14 @@ import { computeDeviceTransformUpdate, computeTextTransformUpdate, CANVAS_PREVIE
 import type { ObjectTransformSnapshot, CanvasPreviewSpecId } from './utils/canvasManager';
 import { useScreenshotEditor } from './features/screenshots/useScreenshotEditor';
 import { shouldIgnoreGlobalShortcut } from './utils/useHistory';
-import { cropImageToSquare, detectAlphaChannel, detectEdgeColor, renderIconFrame, buildIconZip, ICON_MASTER_SIZE, ICON_SIZE_PREVIEW_SPECS } from './utils/iconManager';
+import { cropImageToSquare, detectAlphaChannel, detectEdgeColor, renderIconFrame, ICON_MASTER_SIZE, ICON_SIZE_PREVIEW_SPECS } from './utils/iconManager';
 import type { IconBgMode } from './utils/iconManager';
 import { IconHistoryDrawer } from './components/IconHistoryDrawer';
 import type { IconHistoryEntry } from './components/IconHistoryDrawer';
 import { getMessages, formatMessage } from './i18n';
 
+const Workbench = lazy(()=>import('./features/release/Workbench'));
+const compact=()=>matchMedia('(max-width: 960px)').matches;
 const PrivacyToolWorkspace = lazy(async () => ({
   default: (await import('./components/PrivacyToolWorkspace')).PrivacyToolWorkspace,
 }));
@@ -57,10 +64,10 @@ const HELP_ENTRIES: HelpEntry[] = [
   { category: '商店截图 · 快捷键', keys: 'Ctrl + 滚轮 / 双指手势', desc: '缩放画布' },
   { category: '商店截图 · 快捷键', keys: 'Ctrl + ＋ / －', desc: '缩放画布' },
   { category: '商店截图 · 使用提示', desc: '拖拽左侧画幅缩略图可调整先后顺序，双击任意滑块可快速归零默认值' },
-  { category: '商店截图 · 使用提示', desc: '一次选择或拖入多张截图，除第一张外都会自动新建一个画幅' },
+  { category: '商店截图 · 使用提示', desc: '一次选择或拖入多张截图，首次导入优先填充示例画幅，再自动新增画幅' },
   { category: '商店截图 · 使用提示', desc: '画布底部缩放栏可随时切换 9:16 标准屏、6.9 寸全面屏与 4:3 平板预览比例' },
   { category: '商店截图 · 使用提示', desc: '在画布上拖拽设备或文字靠近中心线时会自动磁吸居中对齐' },
-  { category: '商店截图 · 使用提示', desc: '所有编辑都会实时自动保存在当前浏览器本地，关闭标签页也不会丢失' },
+  { category: '商店截图 · 使用提示', desc: '所有编辑都会实时自动保存在当前浏览器本地，请定期在项目工作台导出备份' },
   { category: '商店截图 · 使用提示', desc: '删除画幅或设备是可撤销操作，误删后点击提示中的“撤销”即可恢复' },
   { category: '图标生成 · 使用提示', desc: '上传正方形原始图标图，可分别设置苹果与安卓平台的内边距、偏移、缩放与渐变背景' },
   { category: '图标生成 · 使用提示', desc: '“智能提取色彩一键渐变配色”会从图标或截图中提取主色，生成和谐的 135° 渐变背景' },
@@ -78,9 +85,16 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
     loadSavedState<'dark' | 'light'>('mockup_app_theme', 'dark', (v): v is 'dark' | 'light' => v === 'dark' || v === 'light')
   );
 
+  const [desk,openDesk]=useState(false);
+  useEffect(()=>{
+    const query=matchMedia('(max-width: 960px)');
+    const sync=()=>{setLeftSidebarCollapsed(query.matches);setRightSidebarCollapsed(query.matches)};
+    query.addEventListener('change',sync);
+    return ()=>query.removeEventListener('change',sync);
+  },[]);
   // Sidebar Toggles
-  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState<boolean>(false);
-  const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState<boolean>(false);
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(compact);
+  const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(compact);
   const [activeDeviceIndex, setActiveDeviceIndex] = useState<number>(0);
   const [inspectorTab, setInspectorTab] = useState<'canvas' | 'device' | 'text'>('canvas');
 
@@ -117,14 +131,14 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
 
   const {
     pages, screenshots, activePage, safePageIndex, setActivePageIndex, selectedScreenshotIndex,
-    undo, redo, canUndo, canRedo, updateActivePage, updatePageBackground, setDevices,
+    setPages, undo, redo, canUndo, canRedo, updateActivePage, updatePageBackground, setDevices,
     handleSelectScreenshot, handleDeleteScreenshot, handleUploadScreenshot, handleUploadScreenshots,
     handleAddPage, handleDeletePage, handleDuplicatePage, handleReorderPages,
   } = useScreenshotEditor({
     initialPages: project.pages,
     initialScreenshots: project.screenshots,
     activeDeviceIndex,
-    enabled: activeTool === 'screenshots' && !isExporting,
+    enabled: activeTool === 'screenshots' && !isExporting && !desk,
     showToast,
   });
   const activePageId = activePage.id;
@@ -148,7 +162,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
 
   // Icon Generator state
   const [iconInitialState] = useState(() =>
-    sanitizeIconState(icons?.draft ?? loadSavedState<unknown>('mockup_app_icon_state', DEFAULT_ICON_STATE))
+    sanitizeIconState(icons?.draft ?? loadSavedState<unknown>('mockup_app_icon_state' + scope, DEFAULT_ICON_STATE))
   );
   const [iconSourceDataUrl, setIconSourceDataUrl] = useState<string | null>(iconInitialState.sourceDataUrl);
   const [iconOriginalWidth, setIconOriginalWidth] = useState<number | null>(iconInitialState.originalWidth);
@@ -201,7 +215,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
   // Icon history (named snapshots), independent of the current working state
   const [iconHistory, setIconHistory] = useState<IconHistoryEntry[]>(
     () => icons?.history === undefined
-      ? loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history', [], isValidIconHistory)
+      ? loadSavedState<IconHistoryEntry[]>('mockup_app_icon_history' + scope, [], isValidIconHistory)
       : isValidIconHistory(icons.history) ? icons.history : []
   );
   const [showIconHistoryDrawer, setShowIconHistoryDrawer] = useState<boolean>(false);
@@ -311,6 +325,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
       : null
   ), [iconSourceDataUrl, iconOriginalWidth, iconOriginalHeight]);
 
+  const iconLimit=iconWarning?Math.max(2,iconWarning.width/iconWarning.height,iconWarning.height/iconWarning.width):2;
   const handleUploadIcon = useCallback((file: File) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -325,7 +340,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
         if (hasAlpha) {
           setIconBgColor(detectEdgeColor(squareCanvas));
         }
-        setIconSourceDataUrl(squareCanvas.toDataURL('image/png'));
+        setIconSourceDataUrl(img.src);
       };
       img.src = e.target.result;
     };
@@ -388,7 +403,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
       if (!ctx) return;
       const img = new window.Image();
       img.onload = () => {
-        const isAndroidAdaptive = iconPlatformPreview === 'android' && iconHasAlpha;
+        const isAndroidAdaptive = iconPlatformPreview === 'android';
         const adaptiveExtraInset = isAndroidAdaptive ? (1 - iconForegroundScale) * 0.5 : 0;
         renderIconFrame(ctx, {
           image: img,
@@ -447,55 +462,16 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
     }
     if (!iconSourceDataUrl) return;
 
+    try{savePreferences({...preferences(),...iconExportPlatforms})}catch{showToast('导出设置未保存')}
     setShowIconExportModal(false);
     setIsExporting(true);
     setExportProgress('准备图标画布环境...');
     setIconExportDone(false);
 
     try {
-      const img = new window.Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('图标加载失败'));
-        img.src = iconSourceDataUrl;
-      });
-      const sourceCanvas = document.createElement('canvas');
-      sourceCanvas.width = img.naturalWidth;
-      sourceCanvas.height = img.naturalHeight;
-      sourceCanvas.getContext('2d')!.drawImage(img, 0, 0);
-
       const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
-      await buildIconZip(zip, {
-        sourceCanvas,
-        padding: iconPadding,
-        paddingY: iconPaddingY,
-        bgColor: iconBgColor,
-        hasAlpha: iconHasAlpha,
-        foregroundScale: iconForegroundScale,
-        platforms: iconExportPlatforms,
-        offsetX: iconOffsetX,
-        offsetY: iconOffsetY,
-        contentScale: iconContentScale,
-        bgMode: iconBgMode,
-        bgGradient: iconBgGradient,
-        includeSvgContainer,
-
-        // Per-platform overrides: without these, the exported ZIP would use
-        // whichever platform tab happened to be active for BOTH iOS and
-        // Android assets, silently discarding the other platform's tuning.
-        paddingIos: iconPaddingIos,
-        paddingYIos: iconPaddingYIos,
-        offsetXIos: iconOffsetXIos,
-        offsetYIos: iconOffsetYIos,
-        contentScaleIos: iconContentScaleIos,
-        paddingAndroid: iconPaddingAndroid,
-        paddingYAndroid: iconPaddingYAndroid,
-        offsetXAndroid: iconOffsetXAndroid,
-        offsetYAndroid: iconOffsetYAndroid,
-        contentScaleAndroid: iconContentScaleAndroid,
-      }, (msg) => setExportProgress(msg));
-
+      await addIcons(zip,iconDraft,iconExportPlatforms,includeSvgContainer,setExportProgress);
       setExportProgress('正在生成压缩包，请稍候...');
       const zipBlob = await zip.generateAsync({ type: 'blob' });
 
@@ -659,7 +635,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
   const setTextOnTop = (v: boolean) => updateActivePage({ textOnTop: v });
 
   // Viewport Zoom & Preview Aspect Ratio Spec
-  const [zoom, setZoom] = useState<number>(30);
+  const [zoom, setZoom] = useState<number>(()=>compact()?Math.max(10,Math.min(25,Math.floor((innerWidth-40)/12.42),(innerHeight-240)/22.08)):30);
   const [previewSpecId, setPreviewSpecId] = useState<CanvasPreviewSpecId>('standard');
   const [isCenterSnapped, setIsCenterSnapped] = useState<boolean>(false);
   const activePreviewSpec = useMemo(
@@ -897,7 +873,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
   // 输入框内输入 +/- 字符时跳过，避免打断正常打字。
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (activeTool !== 'screenshots' || isExporting) return;
+      if (activeTool !== 'screenshots' || isExporting || desk) return;
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       if (!isCtrlOrCmd) return;
       if (shouldIgnoreGlobalShortcut(e)) return;
@@ -915,10 +891,14 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [activeTool, isExporting, handleDuplicatePage]);
+  }, [activeTool, isExporting, handleDuplicatePage,desk]);
 
   // Trigger size modal config
+  const [selected,setSelected] = useState<string[]>([]);
   const handleExport = () => {
+    const pref=preferences();
+    setIconExportPlatforms({ios:pref.ios,android:pref.android});
+    setExportSizes(Object.fromEntries(pref.sizes.map(id=>[id,true])));
     if (activeTool === 'icons') {
       if (!iconSourceDataUrl) {
         showToast('请先上传图标原图');
@@ -927,6 +907,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
       setShowIconExportModal(true);
       return;
     }
+    setSelected(pages.filter(p=>!p.devices.some(d=>!d.screenshotSrc)).map(p=>p.id));
     setShowExportModal(true);
   };
 
@@ -938,12 +919,13 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
       return;
     }
 
+    try{savePreferences({...preferences(),sizes:selectedPresets.map(p=>p.id)})}catch{showToast('导出设置未保存')}
     setShowExportModal(false);
     setIsExporting(true);
     setExportProgress(appMsg.modals.preparingCanvas);
 
     try {
-      const zipBlob = await buildScreenshotZip(pages, selectedPresets, setExportProgress);
+      const zipBlob = await buildScreenshotZip(pages, selectedPresets, setExportProgress, selected);
       downloadZip(zipBlob, 'mockup_app_screenshots.zip');
     } catch (error) {
       console.error('Error generating mockup ZIP export:', error);
@@ -957,16 +939,22 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
   return (
     <div className="app-shell">
       {/* 头部栏 */}
-      <AppHeader
+      {desk && <Suspense fallback={<span role="status">{appMsg.loading}</span>}>
+        <Workbench pages={pages} screenshots={screenshots} icon={iconDraft} history={iconHistory} active={activePage}
+          apply={next=>setPages(()=>next,{coalesceKey:"batch"})} canLeave={typeof saveStatus==='number'&&!iconSaveFailed}
+          close={tool=>{openDesk(false);if(tool)setActiveTool(tool)}}
+          upload={handleUploadScreenshots}/>
+      </Suspense>}
+      <AppHeader workbench={()=>{if(activeTool==='privacy')flushSync(()=>setActiveTool('screenshots'));openDesk(true)}}
         activeTool={activeTool}
         setActiveTool={setActiveTool}
         theme={theme}
         toggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onExport={handleExport}
         leftSidebarCollapsed={leftSidebarCollapsed}
-        setLeftSidebarCollapsed={setLeftSidebarCollapsed}
+        setLeftSidebarCollapsed={v=>{if(compact())setRightSidebarCollapsed(true);setLeftSidebarCollapsed(v)}}
         rightSidebarCollapsed={rightSidebarCollapsed}
-        setRightSidebarCollapsed={setRightSidebarCollapsed}
+        setRightSidebarCollapsed={v=>{if(compact())setLeftSidebarCollapsed(true);setRightSidebarCollapsed(v)}}
         onUndo={undo}
         onRedo={redo}
         canUndo={canUndo}
@@ -1018,7 +1006,8 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
           style={{ display: activeTool === 'privacy' ? 'none' : undefined }}
           aria-hidden={activeTool === 'privacy' || undefined}
         >
-          <CanvasViewport
+          {activeTool==='screenshots' && !screenshots.length && <button className="ds-btn start-hint" onClick={()=>openDesk(true)}>首次使用？选择平台、导入截图或套用模板 →</button>}
+          <CanvasViewport iconLimit={iconLimit} resetPadding={n=>{setIconPadding(n);setIconPaddingY(n);if(iconPlatformPreview==='android')setIconForegroundScale(n===0?1:.8)}}
             activeTool={activeTool === 'icons' ? 'icons' : 'screenshots'}
             zoom={zoom}
             setZoom={setZoom}
@@ -1053,7 +1042,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
 
         {/* 右侧属性控制面板 */}
         {activeTool !== 'privacy' && (
-        <RightPropertiesPanel
+        <RightPropertiesPanel iconLimit={iconLimit}
           activeTool={activeTool}
           inspectorTab={inspectorTab}
           setInspectorTab={setInspectorTab}
@@ -1417,6 +1406,8 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
             <h3 id="export-modal-title" style={{ fontSize: '16px', margin: 0, color: 'var(--ink-primary)' }}>
               {appMsg.modals.screenshotExportTitle}
             </h3>
+            <Preflight pages={pages} selected={selected} select={setSelected} sizes={exportSizes}
+              jump={i=>{setActivePageIndex(i);setShowExportModal(false)}}/>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <span className="ds-label">{appMsg.modals.screenshotExportLabel}</span>
@@ -1448,7 +1439,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
               <button
                 className="ds-btn ds-btn-primary"
                 style={{ flex: 1 }}
-                onClick={runZipExport}
+                disabled={!selected.length || !Object.values(exportSizes).some(Boolean)} onClick={runZipExport}
               >
                 {appMsg.modals.startGenerateAndPack}
               </button>
@@ -1476,7 +1467,7 @@ function App({ storage, icons }: { storage: ProjectStorage | null; icons: IconSt
             <div
               className="ds-panel"
               style={{
-                width: '400px',
+                width: '400px',maxWidth:'94vw',maxHeight:'92dvh',overflow:'auto',
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border-primary)',
                 padding: '24px',

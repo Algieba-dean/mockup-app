@@ -22,6 +22,7 @@ export const CANVAS_PREVIEW_SPECS: Array<{ id: CanvasPreviewSpecId; width: numbe
 ];
 
 export interface CanvasState {
+  badge?:string;
   bgType: 'solid' | 'gradient' | 'image' | 'panoramic';
   bgColor: string;
   bgGradient?: string[]; // Array of hex strings
@@ -638,7 +639,7 @@ export const updateCanvas = async (
   let subtitleObj: Textbox | undefined;
 
   if (layoutMode !== 'full-device') {
-    const resolvedTitleText = state.titleText || '主标题文本';
+    const resolvedTitleText = state.titleText;
     const title = new Textbox(resolvedTitleText, {
       left: 80 * R + (state.titleOffsetX || 0) * R,
       top: titleTop + (state.titleOffsetY || 0) * R,
@@ -671,7 +672,7 @@ export const updateCanvas = async (
     const subtitleColor = hasCustomTextColor
       ? contrastingColor
       : (contrastingColor === '#0f0f0f' ? '#575756' : '#d4d4d8');
-    const resolvedSubtitleText = state.subtitleText || '这里是您的副标题文本说明';
+    const resolvedSubtitleText = state.subtitleText;
     const subtitle = new Textbox(resolvedSubtitleText, {
       left: 120 * R + (state.subtitleOffsetX || 0) * R,
       top: titleTop + title.height! + 24 * R + (state.subtitleOffsetY || 0) * R,
@@ -1123,6 +1124,16 @@ export const updateCanvas = async (
     }
   }
 
+  if(state.badge){
+    try{
+      const badge=await FabricImage.fromURL(state.badge);
+      badge.scaleToWidth(canvasWidth*.105);
+      badge.set({left:canvasWidth*.09,top:canvasWidth*.09,originX:'center',originY:'center',selectable:false,evented:false});
+      objects.push(badge);
+    }catch(error){
+      if(exporting)throw new Error('无法加载画幅中的应用图标',{cause:error});
+    }
+  }
   if (isStale()) return;
   const selected = canvas instanceof Canvas ? canvas.getActiveObject() : undefined;
   canvas.clear();

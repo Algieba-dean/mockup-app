@@ -1,3 +1,4 @@
+import {templates} from './templates';
 import { useCallback, useEffect, useState } from 'react';
 import { formatMessage, getMessages } from '../../i18n';
 import type { DeviceInstance } from '../../utils/canvasManager';
@@ -163,9 +164,21 @@ export function useScreenshotEditor({
         devices: page.devices.map(device =>
           device.id === activeDevice?.id ? { ...device, screenshotSrc: first } : device),
       });
+      // Templates can rename the starter pages before the first upload.
+      if (!prev.screenshots.length) {
+        for (let i=prev.pages.indexOf(base)+1;i<pages.length&&rest.length;i++) {
+          const page=pages[i];
+          if (page.id === 'page-2' &&
+              page.devices.length === 1 && !page.devices[0].screenshotSrc) {
+            pages[i] = { ...page, devices: [{ ...page.devices[0], screenshotSrc: rest.shift() }] };
+          }
+        }
+      }
+      const template=templates.find(t=>t[2]===base.title && t[1]===base.bgColor);
       for (const src of rest) {
         pages.push({
           ...base,
+          title: template ? template[pages.length+2] || '更多体验' : base.title,
           id: createUniqueId('page'),
           devices: base.devices.map((device, index) => ({
             ...device, id: createUniqueId('dev'),
@@ -177,7 +190,7 @@ export function useScreenshotEditor({
       return { pages, screenshots: [...prev.screenshots, ...sources] };
     });
     if (!imported) showToast(appMsg.toasts.batchImportFailed);
-    else if (rest.length) {
+    else if (sources.length > 1) {
       showToast(formatMessage(appMsg.toasts.batchImported, { total: sources.length, added: rest.length }));
     }
   }, [activeDevice?.id, activePageId, set, showToast]);
@@ -285,7 +298,7 @@ export function useScreenshotEditor({
 
   return {
     pages, screenshots, activePage, safePageIndex, setActivePageIndex, selectedScreenshotIndex,
-    undo, redo, canUndo, canRedo, updateActivePage, updatePageBackground, setDevices,
+    setPages, undo, redo, canUndo, canRedo, updateActivePage, updatePageBackground, setDevices,
     handleSelectScreenshot, handleDeleteScreenshot, handleUploadScreenshot, handleUploadScreenshots,
     handleAddPage, handleDeletePage, handleDuplicatePage, handleReorderPages,
   };

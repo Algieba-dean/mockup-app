@@ -70,10 +70,10 @@ function checkStorageValidation() {
   new Function('exports', 'module', transpileCjs(ldmSrc))(ldmMod.exports, ldmMod);
   const { DEFAULT_MASTER_DRAFT, PLATFORM_LABELS, HIGH_RISK_TYPE_LABELS } = ldmMod.exports;
 
-  const ctwSrc = read('src/components/ComplianceToolkitWorkspace.tsx');
+  const ctwSrc = read('src/features/release/compliance.ts');
   const s1 = ctwSrc.indexOf('const MASTER_STORAGE_KEY =');
   const e1 = ctwSrc.indexOf('const PERMISSION_ENTRY_LABELS:');
-  assert(s1 !== -1 && e1 !== -1, 'storage.ctwSlice', 'Could not locate storage helpers in ComplianceToolkitWorkspace.tsx');
+  assert(s1 !== -1 && e1 !== -1, 'storage.ctwSlice', 'Could not locate storage helpers in compliance.ts');
   if (s1 !== -1 && e1 !== -1) {
     const store = new Map();
     const fakeLs = {
@@ -81,7 +81,7 @@ function checkStorageValidation() {
       setItem: (k, v) => store.set(k, v),
     };
     const ctwMod = { exports: {} };
-    const snippet = ctwSrc.slice(s1, e1) + '\nexport { MASTER_STORAGE_KEY, TOOLKIT_STORAGE_KEY, loadMasterDraft, loadToolkitState };';
+    const snippet = "const scope = '';\n" + ctwSrc.slice(s1, e1) + '\nexport { MASTER_STORAGE_KEY, TOOLKIT_STORAGE_KEY, loadMasterDraft, loadToolkitState };';
     new Function('exports', 'module', 'localStorage', 'DEFAULT_MASTER_DRAFT', 'PLATFORM_LABELS', 'HIGH_RISK_TYPE_LABELS', transpileCjs(snippet))(
       ctwMod.exports,
       ctwMod,

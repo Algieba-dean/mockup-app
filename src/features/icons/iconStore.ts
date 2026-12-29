@@ -1,6 +1,7 @@
+import { scope } from '../../core/storage/scope';
 import type { IconHistoryEntry } from '../../components/IconHistoryDrawer';
 
-type IconDraft = Omit<IconHistoryEntry['snapshot'], 'padding' | 'offsetX' | 'offsetY' | 'contentScale'>;
+export type IconDraft = Omit<IconHistoryEntry['snapshot'], 'padding' | 'offsetX' | 'offsetY' | 'contentScale'>;
 type IconData = { draft: IconDraft; history: IconHistoryEntry[] };
 
 export interface IconStorage {
@@ -9,9 +10,9 @@ export interface IconStorage {
   save<K extends keyof IconData>(key: K, data: IconData[K]): Promise<void>;
 }
 
-export function openIcons(): Promise<IconStorage> {
+export function openIcons(suffix = scope): Promise<IconStorage> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('mockup-icons', 1);
+    const request = indexedDB.open('mockup-icons' + suffix, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('icons');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {

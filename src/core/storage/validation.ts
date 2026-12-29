@@ -73,6 +73,7 @@ export function isValidPages(value: unknown): value is MockupPage[] {
       !VALID_BG_TYPES.has(page.bgType) ||
       typeof page.bgColor !== 'string' ||
       (page.bgType === 'gradient' ? !isValidGradientList(page.bgGradient) : page.bgGradient !== undefined && !isValidGradientList(page.bgGradient)) ||
+      !isOptionalString(page.badge) ||
       !isOptionalString(page.bgImageSrc) ||
       !isOptionalFiniteNumber(page.bgImageScale) ||
       !isFiniteNumber(page.bgBlur) ||

@@ -10,6 +10,7 @@ const DEFAULT_BG_GRADIENT = ['#f5f5f4', '#e5e5e4'];
 
 export function canvasState(page: MockupPage) {
   return {
+    badge:page.badge,
     bgType: page.bgType,
     bgColor: page.bgColor,
     bgGradient: page.bgGradient || DEFAULT_BG_GRADIENT,

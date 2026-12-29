@@ -1,10 +1,11 @@
+import {writeDraft,MASTER_STORAGE_KEY,TOOLKIT_STORAGE_KEY,isValidEmail,PERMISSION_ENTRY_LABELS,formatPermissionDisplay,buildPermissionMatrixMarkdown,loadMasterDraft,loadToolkitState,missingFields,addDocuments,type RowId,type ToolkitState} from '../features/release/compliance';
 import { useState, useEffect, useMemo, useRef, useId, isValidElement, cloneElement } from 'react';
 import { Copy, Download, FileText, AlertTriangle, ChevronDown, ArrowRight, ArrowLeft } from 'lucide-react';
 import { getMessages, formatMessage } from '../i18n';
 import {
   DATA_TYPE_CATALOG,
   SERVICE_CATALOG,
-  DEFAULT_MASTER_DRAFT,
+
   PLATFORM_LABELS,
   buildPrivacyPolicySections,
   buildTermsOfUseSections,
@@ -27,99 +28,6 @@ import {
   ATT_PROMPT_COPY,
 } from '../utils/legalDocManager';
 import type { CustomService, DocSection, HighRiskType, MasterDraft, PrivacyDraft } from '../utils/legalDocManager';
-
-type RowId = 'privacy' | 'terms' | 'eula' | 'att' | 'nutrition' | 'deletion' | 'csv';
-
-const MASTER_STORAGE_KEY = 'mockup_app_compliance_master_draft';
-const TOOLKIT_STORAGE_KEY = 'mockup_app_compliance_toolkit';
-
-const VALID_PLATFORMS = new Set<string>(Object.keys(PLATFORM_LABELS));
-const VALID_OWNER_TYPES = new Set<string>(['individual', 'company']);
-const VALID_APP_TYPES = new Set<string>(['free', 'open_source', 'freemium', 'ad_supported', 'commercial']);
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function sanitizeMasterDraft(raw: unknown): MasterDraft {
-  if (!isPlainObject(raw)) return DEFAULT_MASTER_DRAFT;
-  const next: Record<string, unknown> = { ...DEFAULT_MASTER_DRAFT };
-  for (const key of Object.keys(DEFAULT_MASTER_DRAFT) as Array<keyof MasterDraft>) {
-    const defVal = DEFAULT_MASTER_DRAFT[key];
-    const val = raw[key];
-    if (key === 'dataTypes' || key === 'services') {
-      if (Array.isArray(val) && val.every((item) => typeof item === 'string')) {
-        next[key] = val;
-      }
-    } else if (key === 'customServices') {
-      if (
-        Array.isArray(val) &&
-        val.every((item) => isPlainObject(item) && typeof item.name === 'string' && typeof item.url === 'string')
-      ) {
-        next[key] = val;
-      }
-    } else if (key === 'platform') {
-      if (typeof val === 'string' && VALID_PLATFORMS.has(val)) next[key] = val;
-    } else if (key === 'ownerType') {
-      if (typeof val === 'string' && VALID_OWNER_TYPES.has(val)) next[key] = val;
-    } else if (key === 'appType') {
-      if (typeof val === 'string' && VALID_APP_TYPES.has(val)) next[key] = val;
-    } else if (typeof val === typeof defVal) {
-      next[key] = val;
-    }
-  }
-  return next as unknown as MasterDraft;
-}
-
-function loadMasterDraft(): MasterDraft {
-  try {
-    const saved = localStorage.getItem(MASTER_STORAGE_KEY);
-    if (!saved) return DEFAULT_MASTER_DRAFT;
-    return sanitizeMasterDraft(JSON.parse(saved));
-  } catch {
-    return DEFAULT_MASTER_DRAFT;
-  }
-}
-
-const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-
-interface ToolkitState {
-  highRiskType: HighRiskType;
-  checked: Record<RowId, boolean>;
-}
-
-const DEFAULT_TOOLKIT_STATE: ToolkitState = {
-  highRiskType: 'none',
-  checked: { privacy: true, terms: false, eula: false, att: false, nutrition: false, deletion: false, csv: false },
-};
-
-function loadToolkitState(): ToolkitState {
-  try {
-    const saved = localStorage.getItem(TOOLKIT_STORAGE_KEY);
-    if (!saved) return DEFAULT_TOOLKIT_STATE;
-    const parsed: unknown = JSON.parse(saved);
-    if (!isPlainObject(parsed)) return DEFAULT_TOOLKIT_STATE;
-    const rawChecked = isPlainObject(parsed.checked) ? parsed.checked : {};
-    const checked: Record<RowId, boolean> = { ...DEFAULT_TOOLKIT_STATE.checked };
-    for (const id of Object.keys(DEFAULT_TOOLKIT_STATE.checked) as RowId[]) {
-      if (typeof rawChecked[id] === 'boolean') {
-        checked[id] = rawChecked[id] as boolean;
-      }
-    }
-    const highRiskType =
-      typeof parsed.highRiskType === 'string' && Object.hasOwn(HIGH_RISK_TYPE_LABELS, parsed.highRiskType)
-        ? (parsed.highRiskType as HighRiskType)
-        : DEFAULT_TOOLKIT_STATE.highRiskType;
-    return { highRiskType, checked };
-  } catch {
-    return DEFAULT_TOOLKIT_STATE;
-  }
-}
-
-const PERMISSION_ENTRY_LABELS: Record<string, string> = {
-  ...Object.fromEntries(DATA_TYPE_CATALOG.map((d) => [d.id, d.label])),
-  camera: '相机拍摄权限',
-};
 
 const m = getMessages().compliance;
 
@@ -284,7 +192,7 @@ function CustomServiceEditor({ services, onChange }: { services: CustomService[]
 
 function persist<T>(key: string, value: T, notify: (message: string) => void) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    writeDraft(key, JSON.stringify(value));
     return true;
   } catch {
     notify(m.saveFailed);
@@ -361,13 +269,7 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
     try {
       const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
-      if (state.checked.privacy) zip.file('privacy-policy.html', renderSectionsToHtml(m.rows.privacyTitle, draft.effectiveDate, privacySections));
-      if (state.checked.terms) zip.file('terms-of-use.html', renderSectionsToHtml(m.rows.termsTitle, draft.effectiveDate, termsSections));
-      if (state.checked.eula) zip.file('custom-eula.html', renderSectionsToHtml(m.rows.eulaTitle, draft.effectiveDate, eulaSections));
-      if (state.checked.att) zip.file('permission-matrix.md', buildPermissionMatrixMarkdown(draft));
-      if (state.checked.nutrition) zip.file('nutrition-label-cheatsheet.md', renderNutritionLabelRowsToMarkdown(buildNutritionLabelRows(draft)));
-      if (state.checked.deletion) zip.file('account-deletion.html', renderSectionsToHtml(m.rows.deletionTitle, draft.effectiveDate, buildAccountDeletionSections(draft)));
-      if (state.checked.csv) zip.file('data-safety.csv', toDataSafetyCsv(buildDataSafetyRows(draft)));
+      addDocuments(zip, draft, state);
       const blob = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -633,6 +535,9 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
       {/* STEP 3: Preview & Export */}
       {step === 'preview' && anyChecked && (
         <>
+          <p role="status">{missingFields(draft) ? '草稿 · 请补全或核对' + missingFields(draft) : '请人工审核文档，并对照 SDK 实际行为、商店隐私标签和数据安全申报。'}
+          {draft.services.length>0 && !draft.dataTypes.length && ' 已启用第三方服务但未选择数据类型，请核实。'}</p>
+          <fieldset style={{border:0,minWidth:0,padding:0,margin:0}} disabled={!!missingFields(draft)}>
           {checkedIds.length >= 2 && (
             <div className="compliance-bundle-row">
               <span style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
@@ -683,6 +588,7 @@ export function ComplianceToolkitWorkspace({ onToast }: { onToast: (msg: string)
             )}
           </div>
 
+          </fieldset>
           <div className="compliance-step-footer">
             <button type="button" className="ds-btn" onClick={() => setStep('form')}>
               <ArrowLeft size={14} />
@@ -713,26 +619,6 @@ function DocPreview({ sections, effectiveDate }: { sections: DocSection[]; effec
       <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>生效日期：{effectiveDate}</p>
     </div>
   );
-}
-
-function formatPermissionDisplay(key?: string, label?: string, empty = '—'): string {
-  if (!key) return empty;
-  return label ? `${label} (${key})` : key;
-}
-
-function buildPermissionMatrixMarkdown(privacyDraft: PrivacyDraft): string {
-  const entries = buildPermissionMatrix(privacyDraft);
-  const parts = ['# 追踪授权与系统权限话术配置表', ''];
-  if (shouldShowAttPrompt(privacyDraft)) {
-    parts.push('## 跨应用追踪授权弹窗文案', '', `推荐说明话术：${ATT_PROMPT_COPY.zh}`, '');
-  }
-  parts.push('## 系统权限说明矩阵', '', '| 数据类型 | 苹果权限标识 | 安卓权限标识 | 推荐合规话术 |', '| --- | --- | --- | --- |');
-  for (const e of entries) {
-    parts.push(`| ${PERMISSION_ENTRY_LABELS[e.dataTypeId] ?? e.dataTypeId} | ${formatPermissionDisplay(e.iosKey, e.iosKeyLabel, '-')} | ${formatPermissionDisplay(e.androidPermission, e.androidPermissionLabel, '-')} | ${e.zh} |`);
-  }
-  parts.push('', '## 苹果权限配置片段', '', '```xml', renderInfoPlistSnippet(entries), '```');
-  parts.push('', '## 安卓权限配置片段', '', '```xml', renderAndroidPermissionSnippet(entries), '```');
-  return parts.join('\n');
 }
 
 function AttRow({ privacyDraft, onToast }: { privacyDraft: PrivacyDraft; onToast: (msg: string) => void }) {

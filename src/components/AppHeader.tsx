@@ -6,6 +6,7 @@ import { getMessages, formatMessage } from '../i18n';
 const m = getMessages().app;
 
 interface AppHeaderProps {
+  workbench:()=>void;
   activeTool: string;
   setActiveTool: (tool: string) => void;
   theme: 'dark' | 'light';
@@ -72,7 +73,7 @@ const SaveStatusIndicator: React.FC<{ lastSavedAt?: number | null }> = ({ lastSa
 };
 
 export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
-  activeTool,
+  workbench,activeTool,
   setActiveTool,
   theme,
   toggleTheme,
@@ -104,6 +105,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         )}
         <Layers size={17} strokeWidth={1.75} style={{ color: 'var(--accent)', flexShrink: 0 }} />
         <h1>{m.brandName}</h1>
+        <button className="ds-btn" onClick={workbench}>项目工作台</button>
         {activeTool === 'screenshots' && (
           saveStatus === 'conflict' ? <span role="alert">{m.header.saveConflict}</span>
             : saveStatus === 'failed' ? <span role="alert">{m.header.saveFailed}</span>

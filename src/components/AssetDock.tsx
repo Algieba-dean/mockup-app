@@ -119,8 +119,7 @@ export const AssetDock: React.FC<AssetDockProps> = React.memo(({
                   <div style={{
                     width: '78%',
                     height: '72%',
-                    border: '2px solid #18181b',
-                    borderBottom: 'none',
+                    borderWidth: '2px 2px 0', borderStyle: 'solid', borderColor: '#18181b',
                     borderTopLeftRadius: '7px',
                     borderTopRightRadius: '7px',
                     overflow: 'hidden',
@@ -132,8 +131,7 @@ export const AssetDock: React.FC<AssetDockProps> = React.memo(({
                   <div style={{
                     width: '74%',
                     height: '68%',
-                    border: '1px dashed rgba(120,120,120,0.45)',
-                    borderBottom: 'none',
+                    borderWidth: '1px 1px 0', borderStyle: 'dashed', borderColor: 'rgba(120,120,120,0.45)',
                     borderTopLeftRadius: '7px',
                     borderTopRightRadius: '7px',
                     display: 'flex',

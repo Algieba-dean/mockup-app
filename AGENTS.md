@@ -16,6 +16,9 @@ Rules paired with what enforces them. Update this table whenever a recurring mis
 | Undo a batch import or removal as one operation across devices, pages and assets. | Playwright (`tests/screenshot-editor.spec.ts`) |
 | Abort screenshot export when an asset fails to render. | Playwright (`tests/export.spec.ts`) |
 | Only acknowledge successful icon and compliance writes. | Playwright (`tests/drafts.spec.ts`) |
+| Reuse empty starter slots after applying templates, export physical pixels on high-DPI displays, and preserve current edits through backup and project switches. | Playwright (`tests/release.spec.ts`) |
+| Keep incomplete documents in preview and flush the questionnaire before opening the project workbench. | Playwright (`tests/release.spec.ts`) |
+| Preserve failed questionnaire writes for backup, retry partial saves, exclude mobile materials from web bundles and trap focus within visible controls. | Playwright (`tests/release.spec.ts`) |
 
 ## Commands
 
